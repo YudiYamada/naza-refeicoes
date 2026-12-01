@@ -1,33 +1,198 @@
 @import "tailwindcss";
 
-:root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #e8e9eb;
-  background: #17181a;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-optical-sizing: auto;
-  font-weight: 400;
-}
+@layer base {
+  :root {
+    --palette-amber-554729: #554729;
+    --palette-amber-d3a225: #d3a225;
+    --palette-amber-d3a82b: #d3a82b;
+    --palette-amber-d99d13: #d99d13;
+    --palette-amber-e3b962: #e3b962;
+    --palette-amber-e4ad27: #e4ad27;
+    --palette-amber-f4b51c: #f4b51c;
+    --palette-blue-203d62: #203d62;
+    --palette-blue-243650: #243650;
+    --palette-blue-3885f4: #3885f4;
+    --palette-blue-3985f4: #3985f4;
+    --palette-blue-685fd5: #685fd5;
+    --palette-blue-6861d8: #6861d8;
+    --palette-blue-79a7ff: #79a7ff;
+    --palette-blue-82a8ff: #82a8ff;
+    --palette-blue-87a9ff: #87a9ff;
+    --palette-blue-89a9f6: #89a9f6;
+    --palette-blue-8caaff: #8caaff;
+    --palette-blue-8fa9ff: #8fa9ff;
+    --palette-blue-8fb5f5: #8fb5f5;
+    --palette-blue-96b5ff: #96b5ff;
+    --palette-blue-9ab8ff: #9ab8ff;
+    --palette-blue-9db5d7: #9db5d7;
+    --palette-blue-b4c8ed: #b4c8ed;
+    --palette-blue-d7ecff: #d7ecff;
+    --palette-green-06c995: #06c995;
+    --palette-green-164638: #164638;
+    --palette-green-1d5a48: #1d5a48;
+    --palette-green-32c18f: #32c18f;
+    --palette-green-35c995: #35c995;
+    --palette-green-36bd8f: #36bd8f;
+    --palette-green-37bd92: #37bd92;
+    --palette-green-39c79c: #39c79c;
+    --palette-green-43bf98: #43bf98;
+    --palette-green-45bd95: #45bd95;
+    --palette-green-48c49d: #48c49d;
+    --palette-green-4bc69f: #4bc69f;
+    --palette-green-53c99f: #53c99f;
+    --palette-green-53cba7: #53cba7;
+    --palette-green-55d0a6: #55d0a6;
+    --palette-neutral-17181a: #17181a;
+    --palette-neutral-191a1d: #191a1d;
+    --palette-neutral-1b1c1e: #1b1c1e;
+    --palette-neutral-1b1c1f: #1b1c1f;
+    --palette-neutral-1c1d20: #1c1d20;
+    --palette-neutral-1e1f22: #1e1f22;
+    --palette-neutral-202123: #202123;
+    --palette-neutral-202124: #202124;
+    --palette-neutral-202224: #202224;
+    --palette-neutral-222427: #222427;
+    --palette-neutral-242527: #242527;
+    --palette-neutral-242629: #242629;
+    --palette-neutral-27282a: #27282a;
+    --palette-neutral-27282b: #27282b;
+    --palette-neutral-28292c: #28292c;
+    --palette-neutral-282a2d: #282a2d;
+    --palette-neutral-282a2e: #282a2e;
+    --palette-neutral-292a2c: #292a2c;
+    --palette-neutral-292a2d: #292a2d;
+    --palette-neutral-292b2f: #292b2f;
+    --palette-neutral-2a2b2e: #2a2b2e;
+    --palette-neutral-2b2c2e: #2b2c2e;
+    --palette-neutral-2b2d30: #2b2d30;
+    --palette-neutral-2b2d32: #2b2d32;
+    --palette-neutral-2c2d30: #2c2d30;
+    --palette-neutral-2c2e31: #2c2e31;
+    --palette-neutral-2e2f32: #2e2f32;
+    --palette-neutral-2e3032: #2e3032;
+    --palette-neutral-303134: #303134;
+    --palette-neutral-303236: #303236;
+    --palette-neutral-332a1b: #332a1b;
+    --palette-neutral-343639: #343639;
+    --palette-neutral-34363a: #34363a;
+    --palette-neutral-34373b: #34373b;
+    --palette-neutral-3a3b3e: #3a3b3e;
+    --palette-neutral-40272d: #40272d;
+    --palette-neutral-484a50: #484a50;
+    --palette-neutral-64676e: #64676e;
+    --palette-neutral-71757c: #71757c;
+    --palette-neutral-727985: #727985;
+    --palette-neutral-747983: #747983;
+    --palette-neutral-777d87: #777d87;
+    --palette-neutral-808793: #808793;
+    --palette-neutral-85878d: #85878d;
+    --palette-neutral-858992: #858992;
+    --palette-neutral-858b95: #858b95;
+    --palette-neutral-888c94: #888c94;
+    --palette-neutral-898e97: #898e97;
+    --palette-neutral-8d929c: #8d929c;
+    --palette-neutral-8e929a: #8e929a;
+    --palette-neutral-92949a: #92949a;
+    --palette-neutral-92969f: #92969f;
+    --palette-neutral-9297a1: #9297a1;
+    --palette-neutral-93959b: #93959b;
+    --palette-neutral-9398a1: #9398a1;
+    --palette-neutral-9699a1: #9699a1;
+    --palette-neutral-969aa2: #969aa2;
+    --palette-neutral-969aa3: #969aa3;
+    --palette-neutral-9da0a6: #9da0a6;
+    --palette-neutral-9da0a7: #9da0a7;
+    --palette-neutral-9da1a9: #9da1a9;
+    --palette-neutral-9da6b6: #9da6b6;
+    --palette-neutral-a4a6ac: #a4a6ac;
+    --palette-neutral-a4a7ae: #a4a7ae;
+    --palette-neutral-a5a7ad: #a5a7ad;
+    --palette-neutral-a7a9ae: #a7a9ae;
+    --palette-neutral-a7aab1: #a7aab1;
+    --palette-neutral-aeb0b6: #aeb0b6;
+    --palette-neutral-aeb1b7: #aeb1b7;
+    --palette-neutral-aeb1b8: #aeb1b8;
+    --palette-neutral-aeb2ba: #aeb2ba;
+    --palette-neutral-b0b2b7: #b0b2b7;
+    --palette-neutral-b2b4bb: #b2b4bb;
+    --palette-neutral-b7bac1: #b7bac1;
+    --palette-neutral-b9bbc1: #b9bbc1;
+    --palette-neutral-babcc1: #babcc1;
+    --palette-neutral-c1c2c6: #c1c2c6;
+    --palette-neutral-c1c4cb: #c1c4cb;
+    --palette-neutral-c1c5ce: #c1c5ce;
+    --palette-neutral-c2c4c9: #c2c4c9;
+    --palette-neutral-c6c7ca: #c6c7ca;
+    --palette-neutral-d3d5d9: #d3d5d9;
+    --palette-neutral-d4d5d9: #d4d5d9;
+    --palette-neutral-d5d6da: #d5d6da;
+    --palette-neutral-d7d8db: #d7d8db;
+    --palette-neutral-dfe0e3: #dfe0e3;
+    --palette-neutral-e0e1e3: #e0e1e3;
+    --palette-neutral-e0e1e4: #e0e1e4;
+    --palette-neutral-e1e2e4: #e1e2e4;
+    --palette-neutral-e2e3e6: #e2e3e6;
+    --palette-neutral-e3e4e6: #e3e4e6;
+    --palette-neutral-e4e5e7: #e4e5e7;
+    --palette-neutral-e5e6e8: #e5e6e8;
+    --palette-neutral-e6e7e9: #e6e7e9;
+    --palette-neutral-e7e8ea: #e7e8ea;
+    --palette-neutral-e7e8eb: #e7e8eb;
+    --palette-neutral-e8e9eb: #e8e9eb;
+    --palette-neutral-ebebed: #ebebed;
+    --palette-neutral-f0f0f1: #f0f0f1;
+    --palette-neutral-f0f0f2: #f0f0f2;
+    --palette-neutral-f1f1f2: #f1f1f2;
+    --palette-neutral-f4f4f5: #f4f4f5;
+    --palette-neutral-f5f5f6: #f5f5f6;
+    --palette-neutral-ffffff: #fff;
+    --palette-orange-443821: #443821;
+    --palette-orange-e4be73: #e4be73;
+    --palette-orange-f5a20b: #f5a20b;
+    --palette-pink-3b2029: #3b2029;
+    --palette-pink-4a252f: #4a252f;
+    --palette-red-482729: #482729;
+    --palette-red-4b2930: #4b2930;
+    --palette-red-c49a90: #c49a90;
+    --palette-red-d3a39a: #d3a39a;
+    --palette-red-d5a39a: #d5a39a;
+    --palette-red-d7c2bd: #d7c2bd;
+    --palette-red-ed3153: #ed3153;
+    --palette-red-f05a70: #f05a70;
+    --palette-red-ff2851: #ff2851;
+    --palette-red-ff3158: #ff3158;
+    --palette-red-ff3c5a: #ff3c5a;
+    --palette-red-ff4164: #ff4164;
+    --palette-red-ff4260: #ff4260;
+    --palette-red-ff4965: #ff4965;
+    --palette-red-ff526d: #ff526d;
+    --palette-red-ff647b: #ff647b;
+    --palette-red-ff6a80: #ff6a80;
+    --palette-red-ff7587: #ff7587;
+    --palette-red-ff816d: #ff816d;
+    --palette-red-ff8879: #ff8879;
+    --palette-red-ff9aa8: #ff9aa8;
+    --palette-rgb-0-0-0-alpha-35: rgb(0 0 0 / 35%);
+    --palette-rgb-0-0-0-alpha-55: rgb(0 0 0 / 55%);
+    --palette-rgb-0-0-0-alpha-76: rgb(0 0 0 / 76%);
+    --palette-rgb-0-0-0-alpha-8: rgb(0 0 0 / 8%);
+    --palette-rgb-104-97-216-alpha-20: rgb(104 97 216 / 20%);
+    --palette-rgb-244-181-28-alpha-30: rgb(244 181 28 / 30%);
+    --palette-rgb-255-40-81-alpha-18: rgb(255 40 81 / 18%);
+    --palette-rgb-255-40-81-alpha-20: rgb(255 40 81 / 20%);
+    --palette-rgb-255-40-81-alpha-35: rgb(255 40 81 / 35%);
+    --palette-rgb-255-60-92-alpha-50: rgb(255 60 92 / 50%);
+  }
 
-* {
-  box-sizing: border-box;
-}
+  body {
+    @apply m-0 min-h-screen min-w-[320px] bg-[var(--palette-neutral-17181a)] font-sans [font-weight:400] text-[var(--palette-neutral-e8e9eb)] antialiased [font-optical-sizing:auto] [font-synthesis:none] [text-rendering:optimizeLegibility];
+  }
 
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  margin: 0;
-}
+  #root {
+    @apply min-h-screen p-[6px_8px] max-[900px]:p-0;
+  }
 
-button,
-a {
-  font: inherit;
-}
-
-::selection {
-  background: rgb(255 40 81 / 35%);
-  color: white;
+  ::selection {
+    @apply bg-[var(--palette-rgb-255-40-81-alpha-35)] text-white;
+  }
 }
