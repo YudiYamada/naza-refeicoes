@@ -1,5 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import './App.css'
+import "./App.css"
+
+import { zodResolver } from "@hookform/resolvers/zod"
+import { type FormEvent,useEffect, useState } from "react"
+import { useForm } from "react-hook-form"
+
+import { ErrorMessage } from "./components/error-message"
+import {
+  type NewClientFormValues,
+  NewClientSchema,
+} from "./features/clients/schemas/client"
 
 type OrderItem = {
   name: string
@@ -941,6 +950,17 @@ function NewClientModal({
 }) {
   const [additionalPhoneCount, setAdditionalPhoneCount] = useState(0)
   const [additionalAddressCount, setAdditionalAddressCount] = useState(0)
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<NewClientFormValues>({
+    resolver: zodResolver(NewClientSchema),
+    defaultValues: {
+      additionalPhones: [],
+      additionalAddresses: [],
+    },
+  })
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -957,24 +977,13 @@ function NewClientModal({
     }
   }, [onClose])
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const formData = new FormData(event.currentTarget)
-    const additionalPhones = formData
-      .getAll('additionalPhones')
-      .map((phone) => String(phone).trim())
-      .filter(Boolean)
-    const additionalAddresses = formData
-      .getAll('additionalAddresses')
-      .map((address) => String(address).trim())
-      .filter(Boolean)
-
+  const submitClient = (values: NewClientFormValues) => {
     onSave({
-      name: String(formData.get('name')).trim(),
-      phone: String(formData.get('phone')).trim(),
-      address: String(formData.get('address')).trim(),
-      additionalPhones,
-      additionalAddresses,
+      name: values.name,
+      phone: values.phone,
+      address: values.address,
+      additionalPhones: values.additionalPhones?.filter(Boolean),
+      additionalAddresses: values.additionalAddresses?.filter(Boolean),
       balance: 0,
       debt: 0,
       orders: 0,
@@ -1009,10 +1018,16 @@ function NewClientModal({
           </button>
         </header>
 
-        <form className="new-order-form new-client-form" onSubmit={handleSubmit}>
+        <form className="new-order-form new-client-form" onSubmit={handleSubmit(submitClient)}>
           <label className="form-field">
             <span className="form-field__label">Nome completo <span className="required-mark">*</span></span>
-            <input name="name" type="text" placeholder="Ex: Maria Silva" autoComplete="name" required />
+            <input
+              {...register("name")}
+              type="text"
+              placeholder="Ex: Maria Silva"
+              autoComplete="name"
+            />
+            {errors.name && <ErrorMessage message={errors.name.message ?? "Nome inválido"} />}
           </label>
 
           <div className="form-field">
@@ -1020,17 +1035,17 @@ function NewClientModal({
               Telefone / WhatsApp <span className="required-mark">*</span>
             </label>
             <input
+              {...register("phone")}
               id="client-phone"
-              name="phone"
               type="tel"
               placeholder="Ex: (11) 91234-5678"
               autoComplete="tel"
-              required
             />
+            {errors.phone && <ErrorMessage message={errors.phone.message ?? "Telefone inválido"} />}
             {Array.from({ length: additionalPhoneCount }, (_, index) => (
               <input
                 key={index}
-                name="additionalPhones"
+                {...register(`additionalPhones.${index}`)}
                 type="tel"
                 placeholder="Telefone adicional"
                 aria-label={`Telefone adicional ${index + 1}`}
@@ -1051,18 +1066,18 @@ function NewClientModal({
                 Endereço principal <span className="required-mark">*</span>
               </span>
               <input
-                name="address"
+                {...register("address")}
                 type="text"
                 placeholder="Ex: Rua General Gurgel, 118 - Riozinho. Restaurante Naza Refeições"
                 autoComplete="street-address"
-                required
               />
+              {errors.address && <ErrorMessage message={errors.address.message ?? "Endereço inválido"} />}
             </label>
             {Array.from({ length: additionalAddressCount }, (_, index) => (
               <label className="form-field" key={index}>
                 <span className="form-field__label">Endereço adicional {index + 1}</span>
                 <input
-                  name="additionalAddresses"
+                  {...register(`additionalAddresses.${index}`)}
                   type="text"
                   placeholder="Informe outro endereço"
                 />
