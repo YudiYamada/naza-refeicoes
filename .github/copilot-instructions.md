@@ -8,10 +8,25 @@
 
 ## Estrutura de Pastas Obrigatória
 - `src/components/`: Componentes de UI genéricos e agnósticos de domínio.
+- `src/pages/dashboard/`: Página principal do dashboard.
+- `src/pages/orders/`: Página de pedidos.
+- `src/pages/clients/`: Página de clientes.
+- Cada página deve conter `components/`, `hooks/` e `types/` apenas quando esses arquivos forem necessários.
+- Componentes exclusivos de uma página devem ficar dentro da respectiva pasta `src/pages/<pagina>/components/`.
+- Componentes exclusivos de uma página não devem ser reutilizados ou importados por outras páginas.
 - `src/features/<dominio>/`: Módulos isolados contendo `components/`, `hooks/`, `schemas/` e `types/`.
 - `src/lib/db/repositories/`: Única camada autorizada a executar queries SQL (`SELECT`, `INSERT`, `UPDATE`, `DELETE`).
 - `src/lib/tauri/`: Wrappers tipados para plugins nativos do Tauri (dialog, fs, updater, etc.).
 - `src/lib/utils/`: Funções puras reutilizáveis (formatação de moeda BRL, conversão reais/centavos, datas, cálculos).
+
+## Regras de Componentização
+- Páginas completas devem ficar em `src/pages/<pagina>/`.
+- Componentes exclusivos de uma página devem ficar em `src/pages/<pagina>/components/`.
+- Componentes reutilizáveis entre páginas ou independentes do domínio devem ficar em `src/components/`.
+- Componentes compartilhados por mais de uma feature devem ficar em `src/components/`, não serem duplicados entre features.
+- Componentes da própria feature podem ficar em `src/features/<dominio>/components/`.
+- Use named exports para componentes React.
+- Prefira componentes pequenos e coesos. Evite componentes com responsabilidades de navegação, dados e apresentação ao mesmo tempo.
 
 ## Regras de Clean Code e DRY (Don't Repeat Yourself)
 - **Valores Monetários em Centavos:** Armazene e manipule todos os valores monetários como números inteiros em centavos (ex.: `price_cents`, `total_cents` com tipo `INTEGER` no SQLite e `z.number().int()` no Zod). Nunca utilize `FLOAT`/`REAL` ou decimais no banco nem cálculos com ponto flutuante na lógica de negócio. Converta para reais (`R$`) apenas na camada de apresentação usando helpers centralizados em `src/lib/utils/` (ex.: `formatCentsToBRL`, `parseBRLToCents`).

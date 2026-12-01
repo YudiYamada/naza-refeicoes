@@ -2251,6 +2251,80 @@
   color: #35c995;
 }
 
+@media (min-width: 2000px) {
+  .sidebar {
+    flex-basis: 180px;
+  }
+
+  .brand {
+    font-size: 18px;
+  }
+
+  .nav-link {
+    min-height: 40px;
+    font-size: 15px;
+  }
+
+  .page-header h1 {
+    font-size: 20px;
+  }
+
+  .page-header p,
+  .new-order,
+  .order-column__header,
+  .order-card__customer,
+  .order-card__address,
+  .order-card__item-name,
+  .order-card__item-description,
+  .order-card__meta,
+  .order-card__footer,
+  .client-name,
+  .client-phone,
+  .client-address,
+  .client-table th,
+  .client-table td,
+  .client-table-card__footer {
+    font-size: 13px;
+  }
+
+  .order-card__number,
+  .order-card__time,
+  .order-card__total,
+  .client-table-card__header,
+  .client-status,
+  .client-section-title,
+  .dashboard-card__header,
+  .dashboard-card__header h2 {
+    font-size: 14px;
+  }
+
+  .new-order-modal {
+    width: min(100%, 430px);
+  }
+
+  .new-order-modal__heading h2 {
+    font-size: 15px;
+  }
+
+  .new-order-modal__heading p,
+  .form-field,
+  .form-field__label,
+  .field-note,
+  .time-field small,
+  .new-order-summary,
+  .form-cancel,
+  .form-submit {
+    font-size: 11px;
+  }
+
+  .time-field strong,
+  .form-field input,
+  .form-field select,
+  .form-field textarea {
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 900px) {
   .sidebar {
     flex-basis: 145px;
