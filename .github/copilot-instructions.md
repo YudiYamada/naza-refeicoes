@@ -37,6 +37,16 @@
 - **Sem `useEffect` para Data Fetching:** Use `useQuery` para leituras e `useMutation` com `queryClient.invalidateQueries` para mutações no banco.
 - **Tratamento de Erros:** Capture erros nas camadas de repositório/Tauri e retorne mensagens claras em português para feedback na UI.
 
+## Cuidados com SQLite no Windows
+- **Localização do banco:** Nunca grave o banco em `Program Files`. Use um diretório gravável do usuário e confirme o caminho efetivo no Windows. Para dados locais, prefira `%LocalAppData%`; use `%AppData%` somente quando o roaming for intencional. Evite OneDrive, Dropbox, Google Drive, pastas redirecionadas e compartilhamentos de rede.
+- **Tauri SQL:** O caminho relativo `sqlite:<arquivo>` de `@tauri-apps/plugin-sql` é resolvido pelo plugin em `app_config_dir` (normalmente `%AppData%\<identifier>` no Windows). Verifique essa localização na instalação e não presuma que ela equivale a `%LocalAppData%`.
+- **Concorrência:** Configure e verifique `busy_timeout` em todas as conexões. Considere WAL para bancos em disco local quando houver leituras e escritas concorrentes; confirme o modo efetivo e mantenha os arquivos `-wal` e `-shm` junto ao banco. Não use WAL em compartilhamentos de rede ou pastas sincronizadas. Serialize as escritas quando houver múltiplas origens.
+- **Pool e PRAGMAs:** O plugin usa um pool SQLx. Um `PRAGMA` executado uma única vez pode afetar somente a conexão que o recebeu; opções por conexão, como `foreign_keys`, devem estar ativas em cada conexão. Confira os padrões da versão realmente instalada: no SQLx 0.8.6, `busy_timeout` é 5 segundos e `foreign_keys` fica habilitado por padrão; `journal_mode` não é definido (SQLite usa `DELETE`) e `synchronous` permanece em `FULL`.
+- **Transações:** Agrupe operações que precisam ser atômicas em uma transação na mesma conexão. Não envie `BEGIN`, operações e `COMMIT` em chamadas independentes pelo pool do plugin, pois elas podem usar conexões diferentes. Use uma API que mantenha a conexão da transação ou implemente a operação no backend nativo do Tauri.
+- **Queries e tipos:** Use sempre queries parametrizadas para valores; nunca concatene dados do usuário ao SQL. Valide e converta tipos na aplicação (por exemplo, dinheiro como inteiros em centavos e datas em formato validado).
+- **Recursos e durabilidade:** Feche pools/conexões explicitamente quando o ciclo de vida da aplicação exigir; confirme também o fechamento no encerramento do app. Não reduza `synchronous` sem uma decisão documentada sobre durabilidade; `NORMAL` só deve ser considerado com WAL e avaliação do risco de perda após falha.
+- **Integridade e backup:** Execute `PRAGMA integrity_check` em rotinas de diagnóstico/manutenção. Não copie o arquivo principal enquanto houver escrita ativa; prefira a API de backup do SQLite ou `VACUUM INTO` para gerar uma cópia consistente, incluindo a necessidade de preservar/gerenciar os arquivos auxiliares do WAL.
+
 ## Convenções de Nomenclatura e Idioma
 - Arquivos em `kebab-case` (ex.: `order-repository.ts`, `create-order-modal.tsx`).
 - Componentes React em `PascalCase` com named exports (`export function OrderList()`).
