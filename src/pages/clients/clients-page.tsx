@@ -1,14 +1,42 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { isTauri } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 
 import { ErrorMessage } from "../../components/error-message";
 import { NavIcon } from "../../components/icons/navigation-icons";
 import {
+  useClients,
+  useCreateClient,
+  useDeleteClient,
+  useUpdateClient,
+  useUpdateClientOrderPayment,
+} from "../../features/clients/hooks/use-clients";
+import {
+  type Client,
+  type ClientFilter,
+  type ClientOrder,
+  NewClientFormSchema,
   type NewClientFormValues,
-  NewClientSchema,
+  type NewClientInput,
 } from "../../features/clients/schemas/client";
-import type { Client, ClientFilter, ClientOrder } from "../shared/page-types";
+import {
+  formatClientAddress,
+  parseClientAddress,
+} from "../../lib/utils/address";
+import {
+  normalizeClientName,
+  normalizePhoneForComparison,
+} from "../../lib/utils/client-identity";
+import { formatCentsToBRL } from "../../lib/utils/currency";
+import { formatBrazilianPhoneInput } from "../../lib/utils/phone";
+
+const CLIENT_ADDRESS_FIELD_CLASS =
+  "form-field [&_input]:[height:32px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:9px] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&_input]:[font-size:12px] min-[2000px]:[&.form-field]:[font-size:11px]";
+const CLIENT_ADDRESS_LABEL_CLASS =
+  "form-field__label [&.form-field\\_\\_label]:[display:flex] [&.form-field\\_\\_label]:[min-height:12px] [&.form-field\\_\\_label]:[align-items:center] [&.form-field\\_\\_label]:[justify-content:space-between] [&.form-field\\_\\_label]:[gap:4px] [&.form-field\\_\\_label]:[font-size:9px] [&.form-field\\_\\_label]:[font-weight:600] [&.form-field\\_\\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\\_\\_label]:[font-size:11px] [.new-client-form_&]:[font-size:9px] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]";
+const CLIENT_SUGGESTIONS_CLASS =
+  "client-suggestions [&.client-suggestions]:[display:grid] [&.client-suggestions]:[gap:5px] [&.client-suggestions]:[border-radius:6px] [&.client-suggestions]:[padding:7px_8px] [&.client-suggestions]:[background:var(--palette-neutral-191a1d)] [&.client-suggestions]:[border:1px_solid_var(--palette-neutral-303236)] [&_p]:[margin:0] [&_p]:[font-size:8px] [&_p]:[font-weight:600] [&_p]:[color:var(--palette-red-ff5260)] [&_ul]:[display:grid] [&_ul]:[gap:3px] [&_ul]:[margin:0] [&_ul]:[padding:0] [&_ul]:[list-style:none] [&_li]:[display:flex] [&_li]:[align-items:center] [&_li]:[justify-content:space-between] [&_li]:[gap:8px] [&_li]:[font-size:8px] [&_li]:[color:var(--palette-neutral-babcc1)] [&_li_strong]:[font-weight:600] [&_li_span]:[color:var(--palette-neutral-858992)]";
 
 function SearchIcon() {
   return (
@@ -36,32 +64,33 @@ function AlertIcon() {
   );
 }
 
-export function ClientsPage({
-  clients,
-  onAddClient,
-  onSetOrderPaymentStatus,
-}: {
-  clients: Client[];
-  onAddClient: (client: Client) => void;
-  onSetOrderPaymentStatus: (
-    clientPhone: string,
-    orderNumber: string,
-    paymentStatus: ClientOrder["paymentStatus"],
-  ) => void;
-}) {
+export function ClientsPage() {
+  const isTauriRuntime = isTauri();
+  const clientsQuery = useClients(isTauriRuntime);
+  const createClientMutation = useCreateClient();
+  const deleteClientMutation = useDeleteClient();
+  const updateClientMutation = useUpdateClient();
+  const updatePaymentMutation = useUpdateClientOrderPayment();
+  const clients = clientsQuery.data ?? [];
+  const clientsErrorMessage = !isTauriRuntime
+    ? "A página de clientes usa o SQLite local do Tauri. Abra o aplicativo desktop para acessar os dados."
+    : clientsQuery.isError
+      ? clientsQuery.error.message
+      : null;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ClientFilter>("all");
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
-  const [selectedClientPhone, setSelectedClientPhone] = useState<string | null>(
-    null,
-  );
+  const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [isClientOrdersOpen, setIsClientOrdersOpen] = useState(false);
+  const [isEditingClient, setIsEditingClient] = useState(false);
   const selectedClient =
-    clients.find((client) => client.phone === selectedClientPhone) ?? null;
+    clients.find((client) => client.id === selectedClientId) ?? null;
   const clientsWithBalance = clients.filter(
-    (client) => client.balance > 0,
+    (client) => client.balanceCents > 0,
   ).length;
-  const clientsWithDebt = clients.filter((client) => client.debt > 0).length;
+  const clientsWithDebt = clients.filter(
+    (client) => client.debtCents > 0,
+  ).length;
   const normalizedSearch = search.trim().toLocaleLowerCase("pt-BR");
   const filteredClients = clients.filter((client) => {
     const matchesSearch = [
@@ -75,18 +104,17 @@ export function ClientsPage({
     );
     const matchesFilter =
       filter === "all" ||
-      (filter === "balance" && client.balance > 0) ||
-      (filter === "debt" && client.debt > 0);
+      (filter === "balance" && client.balanceCents > 0) ||
+      (filter === "debt" && client.debtCents > 0);
 
     return matchesSearch && matchesFilter;
   });
 
-  const formatMoney = (value: number) =>
-    value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-
   const closeClientDetails = () => {
-    setSelectedClientPhone(null);
+    deleteClientMutation.reset();
+    setSelectedClientId(null);
     setIsClientOrdersOpen(false);
+    setIsEditingClient(false);
   };
 
   return (
@@ -99,248 +127,300 @@ export function ClientsPage({
         <button
           className="new-order new-client [&.new-client]:[min-height:28px] [&.new-client]:[padding:0_13px] [&.new-order]:[display:inline-flex] [&.new-order]:[min-height:28px] [&.new-order]:[cursor:pointer] [&.new-order]:[align-items:center] [&.new-order]:[justify-content:center] [&.new-order]:[border-radius:7px] [&.new-order]:[padding:0_13px] [&.new-order]:[font-size:12px] [&.new-order]:[font-weight:700] [&.new-order]:[white-space:nowrap] [&.new-order]:[color:white] [&.new-order]:[box-shadow:0_4px_12px_var(--palette-rgb-255-40-81-alpha-20)] [&.new-order]:[background:var(--palette-red-ff2851)] [&.new-order]:[border:0] min-[2000px]:[&.new-order]:[font-size:13px] [.client-details-modal\_\_footer_&]:[min-height:27px] [.client-details-modal\_\_footer_&]:[padding:0_10px] [.client-details-modal\_\_footer_&]:[font-size:10px]"
           type="button"
-          onClick={() => setIsNewClientOpen(true)}
+          disabled={!isTauriRuntime}
+          onClick={() => {
+            createClientMutation.reset();
+            setIsNewClientOpen(true);
+          }}
         >
-          ♙ &nbsp;Novo Cliente
+          Novo Cliente
         </button>
       </header>
+      {clientsQuery.isSuccess && (
+        <>
+          <section
+            className="client-stats [&.client-stats]:[display:grid] [&.client-stats]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.client-stats]:[gap:10px] max-[680px]:[&.client-stats]:[gap:6px]"
+            aria-label="Resumo de clientes"
+          >
+            <article className="client-stat [&_strong]:[margin-top:1px] [&_strong]:[display:block] [&_strong]:[font-size:18px] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-f1f1f2)] [&.client-stat]:[display:flex] [&.client-stat]:[min-height:64px] [&.client-stat]:[min-width:0] [&.client-stat]:[align-items:center] [&.client-stat]:[gap:12px] [&.client-stat]:[border-radius:9px] [&.client-stat]:[padding:10px_14px] [&.client-stat]:[background:var(--palette-neutral-202124)] [&.client-stat]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[900px]:[&.client-stat]:[padding-right:10px] max-[900px]:[&.client-stat]:[padding-left:10px] max-[680px]:[&.client-stat]:[min-height:58px] max-[680px]:[&.client-stat]:[gap:7px] max-[680px]:[&.client-stat]:[padding:8px]">
+              <span className="client-stat__icon [&_svg]:[height:18px] [&_svg]:[width:18px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.client-stat\_\_icon]:[display:grid] [&.client-stat\_\_icon]:[height:33px] [&.client-stat\_\_icon]:[width:33px] [&.client-stat\_\_icon]:[flex:0_0_33px] [&.client-stat\_\_icon]:[place-items:center] [&.client-stat\_\_icon]:[border-radius:8px] [&.client-stat\_\_icon]:[color:var(--palette-neutral-9da6b6)] [&.client-stat\_\_icon]:[background:var(--palette-neutral-282a2e)] max-[680px]:[&.client-stat\_\_icon]:[height:27px] max-[680px]:[&.client-stat\_\_icon]:[width:27px] max-[680px]:[&.client-stat\_\_icon]:[flex-basis:27px]">
+                <NavIcon name="customers" />
+              </span>
+              <div>
+                <span className="client-stat__label [&.client-stat\_\_label]:[display:block] [&.client-stat\_\_label]:[font-size:9px] [&.client-stat\_\_label]:[line-height:1.3] [&.client-stat\_\_label]:[font-weight:700] [&.client-stat\_\_label]:[letter-spacing:0.3px] [&.client-stat\_\_label]:[color:var(--palette-neutral-8e929a)] [&.client-stat\_\_label]:[text-transform:uppercase]">
+                  Total
+                </span>
+                <strong>{clients.length}</strong>
+              </div>
+            </article>
+            <article className="client-stat [&_strong]:[margin-top:1px] [&_strong]:[display:block] [&_strong]:[font-size:18px] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-f1f1f2)] [&.client-stat]:[display:flex] [&.client-stat]:[min-height:64px] [&.client-stat]:[min-width:0] [&.client-stat]:[align-items:center] [&.client-stat]:[gap:12px] [&.client-stat]:[border-radius:9px] [&.client-stat]:[padding:10px_14px] [&.client-stat]:[background:var(--palette-neutral-202124)] [&.client-stat]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[900px]:[&.client-stat]:[padding-right:10px] max-[900px]:[&.client-stat]:[padding-left:10px] max-[680px]:[&.client-stat]:[min-height:58px] max-[680px]:[&.client-stat]:[gap:7px] max-[680px]:[&.client-stat]:[padding:8px]">
+              <span className="client-stat__icon [&_svg]:[height:18px] [&_svg]:[width:18px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.client-stat\_\_icon]:[display:grid] [&.client-stat\_\_icon]:[height:33px] [&.client-stat\_\_icon]:[width:33px] [&.client-stat\_\_icon]:[flex:0_0_33px] [&.client-stat\_\_icon]:[place-items:center] [&.client-stat\_\_icon]:[border-radius:8px] [&.client-stat\_\_icon]:[color:var(--palette-neutral-9da6b6)] [&.client-stat\_\_icon]:[background:var(--palette-neutral-282a2e)] max-[680px]:[&.client-stat\_\_icon]:[height:27px] max-[680px]:[&.client-stat\_\_icon]:[width:27px] max-[680px]:[&.client-stat\_\_icon]:[flex-basis:27px]">
+                <TrendIcon />
+              </span>
+              <div>
+                <span className="client-stat__label [&.client-stat\_\_label]:[display:block] [&.client-stat\_\_label]:[font-size:9px] [&.client-stat\_\_label]:[line-height:1.3] [&.client-stat\_\_label]:[font-weight:700] [&.client-stat\_\_label]:[letter-spacing:0.3px] [&.client-stat\_\_label]:[color:var(--palette-neutral-8e929a)] [&.client-stat\_\_label]:[text-transform:uppercase]">
+                  Com saldo
+                </span>
+                <strong>{clientsWithBalance}</strong>
+              </div>
+            </article>
+            <article className="client-stat [&_strong]:[margin-top:1px] [&_strong]:[display:block] [&_strong]:[font-size:18px] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-f1f1f2)] [&.client-stat]:[display:flex] [&.client-stat]:[min-height:64px] [&.client-stat]:[min-width:0] [&.client-stat]:[align-items:center] [&.client-stat]:[gap:12px] [&.client-stat]:[border-radius:9px] [&.client-stat]:[padding:10px_14px] [&.client-stat]:[background:var(--palette-neutral-202124)] [&.client-stat]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[900px]:[&.client-stat]:[padding-right:10px] max-[900px]:[&.client-stat]:[padding-left:10px] max-[680px]:[&.client-stat]:[min-height:58px] max-[680px]:[&.client-stat]:[gap:7px] max-[680px]:[&.client-stat]:[padding:8px]">
+              <span className="client-stat__icon [&_svg]:[height:18px] [&_svg]:[width:18px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.client-stat\_\_icon]:[display:grid] [&.client-stat\_\_icon]:[height:33px] [&.client-stat\_\_icon]:[width:33px] [&.client-stat\_\_icon]:[flex:0_0_33px] [&.client-stat\_\_icon]:[place-items:center] [&.client-stat\_\_icon]:[border-radius:8px] [&.client-stat\_\_icon]:[color:var(--palette-neutral-9da6b6)] [&.client-stat\_\_icon]:[background:var(--palette-neutral-282a2e)] max-[680px]:[&.client-stat\_\_icon]:[height:27px] max-[680px]:[&.client-stat\_\_icon]:[width:27px] max-[680px]:[&.client-stat\_\_icon]:[flex-basis:27px]">
+                <AlertIcon />
+              </span>
+              <div>
+                <span className="client-stat__label [&.client-stat\_\_label]:[display:block] [&.client-stat\_\_label]:[font-size:9px] [&.client-stat\_\_label]:[line-height:1.3] [&.client-stat\_\_label]:[font-weight:700] [&.client-stat\_\_label]:[letter-spacing:0.3px] [&.client-stat\_\_label]:[color:var(--palette-neutral-8e929a)] [&.client-stat\_\_label]:[text-transform:uppercase]">
+                  Com dívida
+                </span>
+                <strong>{clientsWithDebt}</strong>
+              </div>
+            </article>
+          </section>
 
-      <section
-        className="client-stats [&.client-stats]:[display:grid] [&.client-stats]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.client-stats]:[gap:10px] max-[680px]:[&.client-stats]:[gap:6px]"
-        aria-label="Resumo de clientes"
-      >
-        <article className="client-stat [&_strong]:[margin-top:1px] [&_strong]:[display:block] [&_strong]:[font-size:18px] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-f1f1f2)] [&.client-stat]:[display:flex] [&.client-stat]:[min-height:64px] [&.client-stat]:[min-width:0] [&.client-stat]:[align-items:center] [&.client-stat]:[gap:12px] [&.client-stat]:[border-radius:9px] [&.client-stat]:[padding:10px_14px] [&.client-stat]:[background:var(--palette-neutral-202124)] [&.client-stat]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[900px]:[&.client-stat]:[padding-right:10px] max-[900px]:[&.client-stat]:[padding-left:10px] max-[680px]:[&.client-stat]:[min-height:58px] max-[680px]:[&.client-stat]:[gap:7px] max-[680px]:[&.client-stat]:[padding:8px]">
-          <span className="client-stat__icon [&_svg]:[height:18px] [&_svg]:[width:18px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.client-stat\_\_icon]:[display:grid] [&.client-stat\_\_icon]:[height:33px] [&.client-stat\_\_icon]:[width:33px] [&.client-stat\_\_icon]:[flex:0_0_33px] [&.client-stat\_\_icon]:[place-items:center] [&.client-stat\_\_icon]:[border-radius:8px] [&.client-stat\_\_icon]:[color:var(--palette-neutral-9da6b6)] [&.client-stat\_\_icon]:[background:var(--palette-neutral-282a2e)] max-[680px]:[&.client-stat\_\_icon]:[height:27px] max-[680px]:[&.client-stat\_\_icon]:[width:27px] max-[680px]:[&.client-stat\_\_icon]:[flex-basis:27px]">
-            <NavIcon name="customers" />
-          </span>
-          <div>
-            <span className="client-stat__label [&.client-stat\_\_label]:[display:block] [&.client-stat\_\_label]:[font-size:9px] [&.client-stat\_\_label]:[line-height:1.3] [&.client-stat\_\_label]:[font-weight:700] [&.client-stat\_\_label]:[letter-spacing:0.3px] [&.client-stat\_\_label]:[color:var(--palette-neutral-8e929a)] [&.client-stat\_\_label]:[text-transform:uppercase]">
-              Total
-            </span>
-            <strong>{clients.length}</strong>
+          <div className="clients-toolbar [&.clients-toolbar]:[display:flex] [&.clients-toolbar]:[align-items:center] [&.clients-toolbar]:[gap:10px] max-[680px]:[&.clients-toolbar]:[flex-direction:column] max-[680px]:[&.clients-toolbar]:[align-items:stretch]">
+            <label className="client-search [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[padding:0] [&_input]:[font-size:10px] [&_input]:[color:var(--palette-neutral-e4e5e7)] [&_input]:[outline:0] [&_input]:[background:transparent] [&_input]:[border:0] [&_input::-webkit-search-cancel-button]:[cursor:pointer] [&_input::placeholder]:[color:var(--palette-neutral-858992)] [&_input::placeholder]:[opacity:1] [&_svg]:[height:12px] [&_svg]:[width:12px] [&_svg]:[flex:0_0_12px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&.client-search]:[display:flex] [&.client-search]:[min-height:28px] [&.client-search]:[min-width:0] [&.client-search]:[flex:1] [&.client-search]:[align-items:center] [&.client-search]:[gap:8px] [&.client-search]:[border-radius:8px] [&.client-search]:[padding:0_10px] [&.client-search]:[color:var(--palette-neutral-727985)] [&.client-search]:[background:var(--palette-neutral-202124)] [&.client-search]:[border:1px_solid_var(--palette-neutral-2b2d30)]">
+              <SearchIcon />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder="Buscar por nome, endereço ou telefone..."
+                aria-label="Buscar clientes por nome, endereço ou telefone"
+              />
+            </label>
+            <div
+              className="client-filters [&.client-filters]:[display:flex] [&.client-filters]:[flex:0_0_auto] [&.client-filters]:[align-items:center] [&.client-filters]:[gap:6px] max-[680px]:[&.client-filters]:[justify-content:space-between]"
+              aria-label="Filtrar clientes"
+            >
+              <button
+                className={
+                  filter === "all"
+                    ? "client-filter client-filter--active [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [border-color:var(--palette-red-ff2851)] [padding:0_10px] [font-size:10px] [font-weight:700] [white-space:nowrap] [color:white] [background:var(--palette-red-ff2851)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:white]"
+                    : "client-filter [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [padding:0_10px] [font-size:10px] [white-space:nowrap] [color:var(--palette-neutral-aeb1b7)] [background:var(--palette-neutral-242629)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:var(--palette-neutral-d3d5d9)]"
+                }
+                type="button"
+                aria-pressed={filter === "all"}
+                onClick={() => setFilter("all")}
+              >
+                Todos <span>{clients.length}</span>
+              </button>
+              <button
+                className={
+                  filter === "balance"
+                    ? "client-filter client-filter--active [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [border-color:var(--palette-red-ff2851)] [padding:0_10px] [font-size:10px] [font-weight:700] [white-space:nowrap] [color:white] [background:var(--palette-red-ff2851)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:white]"
+                    : "client-filter [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [padding:0_10px] [font-size:10px] [white-space:nowrap] [color:var(--palette-neutral-aeb1b7)] [background:var(--palette-neutral-242629)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:var(--palette-neutral-d3d5d9)]"
+                }
+                type="button"
+                aria-pressed={filter === "balance"}
+                onClick={() => setFilter("balance")}
+              >
+                Com saldo <span>{clientsWithBalance}</span>
+              </button>
+              <button
+                className={
+                  filter === "debt"
+                    ? "client-filter client-filter--active [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [border-color:var(--palette-red-ff2851)] [padding:0_10px] [font-size:10px] [font-weight:700] [white-space:nowrap] [color:white] [background:var(--palette-red-ff2851)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:white]"
+                    : "client-filter [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [padding:0_10px] [font-size:10px] [white-space:nowrap] [color:var(--palette-neutral-aeb1b7)] [background:var(--palette-neutral-242629)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:var(--palette-neutral-d3d5d9)]"
+                }
+                type="button"
+                aria-pressed={filter === "debt"}
+                onClick={() => setFilter("debt")}
+              >
+                Com dívida <span>{clientsWithDebt}</span>
+              </button>
+            </div>
           </div>
-        </article>
-        <article className="client-stat [&_strong]:[margin-top:1px] [&_strong]:[display:block] [&_strong]:[font-size:18px] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-f1f1f2)] [&.client-stat]:[display:flex] [&.client-stat]:[min-height:64px] [&.client-stat]:[min-width:0] [&.client-stat]:[align-items:center] [&.client-stat]:[gap:12px] [&.client-stat]:[border-radius:9px] [&.client-stat]:[padding:10px_14px] [&.client-stat]:[background:var(--palette-neutral-202124)] [&.client-stat]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[900px]:[&.client-stat]:[padding-right:10px] max-[900px]:[&.client-stat]:[padding-left:10px] max-[680px]:[&.client-stat]:[min-height:58px] max-[680px]:[&.client-stat]:[gap:7px] max-[680px]:[&.client-stat]:[padding:8px]">
-          <span className="client-stat__icon [&_svg]:[height:18px] [&_svg]:[width:18px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.client-stat\_\_icon]:[display:grid] [&.client-stat\_\_icon]:[height:33px] [&.client-stat\_\_icon]:[width:33px] [&.client-stat\_\_icon]:[flex:0_0_33px] [&.client-stat\_\_icon]:[place-items:center] [&.client-stat\_\_icon]:[border-radius:8px] [&.client-stat\_\_icon]:[color:var(--palette-neutral-9da6b6)] [&.client-stat\_\_icon]:[background:var(--palette-neutral-282a2e)] max-[680px]:[&.client-stat\_\_icon]:[height:27px] max-[680px]:[&.client-stat\_\_icon]:[width:27px] max-[680px]:[&.client-stat\_\_icon]:[flex-basis:27px]">
-            <TrendIcon />
-          </span>
-          <div>
-            <span className="client-stat__label [&.client-stat\_\_label]:[display:block] [&.client-stat\_\_label]:[font-size:9px] [&.client-stat\_\_label]:[line-height:1.3] [&.client-stat\_\_label]:[font-weight:700] [&.client-stat\_\_label]:[letter-spacing:0.3px] [&.client-stat\_\_label]:[color:var(--palette-neutral-8e929a)] [&.client-stat\_\_label]:[text-transform:uppercase]">
-              Com saldo
-            </span>
-            <strong>{clientsWithBalance}</strong>
-          </div>
-        </article>
-        <article className="client-stat [&_strong]:[margin-top:1px] [&_strong]:[display:block] [&_strong]:[font-size:18px] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-f1f1f2)] [&.client-stat]:[display:flex] [&.client-stat]:[min-height:64px] [&.client-stat]:[min-width:0] [&.client-stat]:[align-items:center] [&.client-stat]:[gap:12px] [&.client-stat]:[border-radius:9px] [&.client-stat]:[padding:10px_14px] [&.client-stat]:[background:var(--palette-neutral-202124)] [&.client-stat]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[900px]:[&.client-stat]:[padding-right:10px] max-[900px]:[&.client-stat]:[padding-left:10px] max-[680px]:[&.client-stat]:[min-height:58px] max-[680px]:[&.client-stat]:[gap:7px] max-[680px]:[&.client-stat]:[padding:8px]">
-          <span className="client-stat__icon [&_svg]:[height:18px] [&_svg]:[width:18px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.client-stat\_\_icon]:[display:grid] [&.client-stat\_\_icon]:[height:33px] [&.client-stat\_\_icon]:[width:33px] [&.client-stat\_\_icon]:[flex:0_0_33px] [&.client-stat\_\_icon]:[place-items:center] [&.client-stat\_\_icon]:[border-radius:8px] [&.client-stat\_\_icon]:[color:var(--palette-neutral-9da6b6)] [&.client-stat\_\_icon]:[background:var(--palette-neutral-282a2e)] max-[680px]:[&.client-stat\_\_icon]:[height:27px] max-[680px]:[&.client-stat\_\_icon]:[width:27px] max-[680px]:[&.client-stat\_\_icon]:[flex-basis:27px]">
-            <AlertIcon />
-          </span>
-          <div>
-            <span className="client-stat__label [&.client-stat\_\_label]:[display:block] [&.client-stat\_\_label]:[font-size:9px] [&.client-stat\_\_label]:[line-height:1.3] [&.client-stat\_\_label]:[font-weight:700] [&.client-stat\_\_label]:[letter-spacing:0.3px] [&.client-stat\_\_label]:[color:var(--palette-neutral-8e929a)] [&.client-stat\_\_label]:[text-transform:uppercase]">
-              Com dívida
-            </span>
-            <strong>{clientsWithDebt}</strong>
-          </div>
-        </article>
-      </section>
-
-      <div className="clients-toolbar [&.clients-toolbar]:[display:flex] [&.clients-toolbar]:[align-items:center] [&.clients-toolbar]:[gap:10px] max-[680px]:[&.clients-toolbar]:[flex-direction:column] max-[680px]:[&.clients-toolbar]:[align-items:stretch]">
-        <label className="client-search [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[padding:0] [&_input]:[font-size:10px] [&_input]:[color:var(--palette-neutral-e4e5e7)] [&_input]:[outline:0] [&_input]:[background:transparent] [&_input]:[border:0] [&_input::-webkit-search-cancel-button]:[cursor:pointer] [&_input::placeholder]:[color:var(--palette-neutral-858992)] [&_input::placeholder]:[opacity:1] [&_svg]:[height:12px] [&_svg]:[width:12px] [&_svg]:[flex:0_0_12px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.7] [&_svg]:[stroke-linecap:round] [&.client-search]:[display:flex] [&.client-search]:[min-height:28px] [&.client-search]:[min-width:0] [&.client-search]:[flex:1] [&.client-search]:[align-items:center] [&.client-search]:[gap:8px] [&.client-search]:[border-radius:8px] [&.client-search]:[padding:0_10px] [&.client-search]:[color:var(--palette-neutral-727985)] [&.client-search]:[background:var(--palette-neutral-202124)] [&.client-search]:[border:1px_solid_var(--palette-neutral-2b2d30)]">
-          <SearchIcon />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-            placeholder="Buscar por nome, endereço ou telefone..."
-            aria-label="Buscar clientes por nome, endereço ou telefone"
-          />
-        </label>
-        <div
-          className="client-filters [&.client-filters]:[display:flex] [&.client-filters]:[flex:0_0_auto] [&.client-filters]:[align-items:center] [&.client-filters]:[gap:6px] max-[680px]:[&.client-filters]:[justify-content:space-between]"
-          aria-label="Filtrar clientes"
-        >
-          <button
-            className={
-              filter === "all"
-                ? "client-filter client-filter--active [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [border-color:var(--palette-red-ff2851)] [padding:0_10px] [font-size:10px] [font-weight:700] [white-space:nowrap] [color:white] [background:var(--palette-red-ff2851)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:white]"
-                : "client-filter [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [padding:0_10px] [font-size:10px] [white-space:nowrap] [color:var(--palette-neutral-aeb1b7)] [background:var(--palette-neutral-242629)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:var(--palette-neutral-d3d5d9)]"
-            }
-            type="button"
-            aria-pressed={filter === "all"}
-            onClick={() => setFilter("all")}
-          >
-            Todos <span>{clients.length}</span>
-          </button>
-          <button
-            className={
-              filter === "balance"
-                ? "client-filter client-filter--active [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [border-color:var(--palette-red-ff2851)] [padding:0_10px] [font-size:10px] [font-weight:700] [white-space:nowrap] [color:white] [background:var(--palette-red-ff2851)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:white]"
-                : "client-filter [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [padding:0_10px] [font-size:10px] [white-space:nowrap] [color:var(--palette-neutral-aeb1b7)] [background:var(--palette-neutral-242629)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:var(--palette-neutral-d3d5d9)]"
-            }
-            type="button"
-            aria-pressed={filter === "balance"}
-            onClick={() => setFilter("balance")}
-          >
-            Com saldo <span>{clientsWithBalance}</span>
-          </button>
-          <button
-            className={
-              filter === "debt"
-                ? "client-filter client-filter--active [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [border-color:var(--palette-red-ff2851)] [padding:0_10px] [font-size:10px] [font-weight:700] [white-space:nowrap] [color:white] [background:var(--palette-red-ff2851)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:white]"
-                : "client-filter [display:inline-flex] [min-height:24px] [cursor:pointer] [align-items:center] [gap:6px] [border-radius:20px] [padding:0_10px] [font-size:10px] [white-space:nowrap] [color:var(--palette-neutral-aeb1b7)] [background:var(--palette-neutral-242629)] [border:1px_solid_var(--palette-neutral-282a2d)] max-[680px]:[justify-content:center] max-[680px]:[padding:0_8px] [&_span]:[color:var(--palette-neutral-d3d5d9)]"
-            }
-            type="button"
-            aria-pressed={filter === "debt"}
-            onClick={() => setFilter("debt")}
-          >
-            Com dívida <span>{clientsWithDebt}</span>
-          </button>
-        </div>
-      </div>
+        </>
+      )}
 
       <section
         className="client-table-card [&.client-table-card]:[display:flex] [&.client-table-card]:[min-height:0] [&.client-table-card]:[flex:1] [&.client-table-card]:[flex-direction:column] [&.client-table-card]:[overflow:hidden] [&.client-table-card]:[border-radius:10px] [&.client-table-card]:[background:var(--palette-neutral-1e1f22)] [&.client-table-card]:[border:1px_solid_var(--palette-neutral-292a2d)] max-[680px]:[&.client-table-card]:[min-height:350px]"
         aria-label="Lista de clientes"
       >
-        <div className="client-table-scroll [&.client-table-scroll]:[min-height:0] [&.client-table-scroll]:[flex:1] [&.client-table-scroll]:[overflow:auto]">
-          <table className="client-table [&_tbody_tr:last-child_td]:[border-bottom:0] [&_td]:[height:45px] [&_td]:[padding:6px_16px] [&_td]:[white-space:nowrap] [&_td]:[border-bottom:1px_solid_var(--palette-neutral-282a2d)] max-[900px]:[&_td]:[padding-right:11px] max-[900px]:[&_td]:[padding-left:11px] min-[2000px]:[&_td]:[font-size:13px] [&_td:first-child]:[min-width:210px] [&_th]:[height:31px] [&_th]:[padding:0_16px] [&_th]:[font-size:9px] [&_th]:[font-weight:700] [&_th]:[white-space:nowrap] [&_th]:[color:var(--palette-neutral-808793)] [&_th]:[text-transform:uppercase] [&_th]:[background:var(--palette-neutral-202124)] [&_th]:[border-bottom:1px_solid_var(--palette-neutral-2b2d30)] max-[900px]:[&_th]:[padding-right:11px] max-[900px]:[&_th]:[padding-left:11px] min-[2000px]:[&_th]:[font-size:13px] [&.client-table]:[width:100%] [&.client-table]:[min-width:720px] [&.client-table]:[border-collapse:collapse] [&.client-table]:[text-align:left] [&.client-table]:[font-size:11px] [&.client-table]:[color:var(--palette-neutral-aeb2ba)]">
-            <thead>
-              <tr>
-                <th scope="col">Nome</th>
-                <th scope="col">Telefone</th>
-                <th scope="col">Endereço principal</th>
-                <th scope="col">Saldo</th>
-                <th scope="col">Dívida</th>
-                <th scope="col">Pedidos</th>
-                <th scope="col">
-                  <span className="visually-hidden [&.visually-hidden]:[position:absolute] [&.visually-hidden]:[height:1px] [&.visually-hidden]:[width:1px] [&.visually-hidden]:[overflow:hidden] [&.visually-hidden]:[white-space:nowrap] [&.visually-hidden]:[clip-path:inset(50%)] [&.visually-hidden]:[clip:rect(0,_0,_0,_0)]">
-                    Detalhes
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredClients.map((client) => (
-                <tr
-                  className="client-table-row [&.client-table-row]:[cursor:pointer] [&.client-table-row]:[outline:none] [&:focus-visible]:[box-shadow:inset_0_0_0_1px_var(--palette-blue-685fd5)] [&:focus-visible]:[background:var(--palette-neutral-242629)] [&:hover]:[background:var(--palette-neutral-242629)]"
-                  key={client.name}
-                  tabIndex={0}
-                  aria-label={`Ver informações de ${client.name}`}
-                  onClick={() => {
-                    setSelectedClientPhone(client.phone);
-                    setIsClientOrdersOpen(false);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      setSelectedClientPhone(client.phone);
-                      setIsClientOrdersOpen(false);
-                    }
-                  }}
-                >
-                  <td>
-                    <div className="client-name [&.client-name]:[display:flex] [&.client-name]:[align-items:center] [&.client-name]:[gap:9px] min-[2000px]:[&.client-name]:[font-size:13px]">
-                      <span className="client-avatar [&.client-avatar]:[display:grid] [&.client-avatar]:[height:22px] [&.client-avatar]:[width:22px] [&.client-avatar]:[flex:0_0_22px] [&.client-avatar]:[place-items:center] [&.client-avatar]:[border-radius:50%] [&.client-avatar]:[font-size:10px] [&.client-avatar]:[font-weight:700] [&.client-avatar]:[color:var(--palette-neutral-c1c5ce)] [&.client-avatar]:[background:var(--palette-neutral-2b2d32)]">
-                        {client.name.charAt(0)}
+        {clientsErrorMessage ? (
+          <ErrorMessage message={clientsErrorMessage} />
+        ) : clientsQuery.isPending ? (
+          <p role="status">Carregando clientes...</p>
+        ) : (
+          <>
+            <div className="client-table-scroll [&.client-table-scroll]:[min-height:0] [&.client-table-scroll]:[flex:1] [&.client-table-scroll]:[overflow:auto]">
+              <table className="client-table [&_tbody_tr:last-child_td]:[border-bottom:0] [&_td]:[height:45px] [&_td]:[padding:6px_16px] [&_td]:[white-space:nowrap] [&_td]:[border-bottom:1px_solid_var(--palette-neutral-282a2d)] max-[900px]:[&_td]:[padding-right:11px] max-[900px]:[&_td]:[padding-left:11px] min-[2000px]:[&_td]:[font-size:13px] [&_td:first-child]:[min-width:210px] [&_th]:[height:31px] [&_th]:[padding:0_16px] [&_th]:[font-size:9px] [&_th]:[font-weight:700] [&_th]:[white-space:nowrap] [&_th]:[color:var(--palette-neutral-808793)] [&_th]:[text-transform:uppercase] [&_th]:[background:var(--palette-neutral-202124)] [&_th]:[border-bottom:1px_solid_var(--palette-neutral-2b2d30)] max-[900px]:[&_th]:[padding-right:11px] max-[900px]:[&_th]:[padding-left:11px] min-[2000px]:[&_th]:[font-size:13px] [&.client-table]:[width:100%] [&.client-table]:[min-width:720px] [&.client-table]:[border-collapse:collapse] [&.client-table]:[text-align:left] [&.client-table]:[font-size:11px] [&.client-table]:[color:var(--palette-neutral-aeb2ba)]">
+                <thead>
+                  <tr>
+                    <th scope="col">Nome</th>
+                    <th scope="col">Telefone</th>
+                    <th scope="col">Endereço principal</th>
+                    <th scope="col">Saldo</th>
+                    <th scope="col">Dívida</th>
+                    <th scope="col">Pedidos</th>
+                    <th scope="col">
+                      <span className="visually-hidden [&.visually-hidden]:[position:absolute] [&.visually-hidden]:[height:1px] [&.visually-hidden]:[width:1px] [&.visually-hidden]:[overflow:hidden] [&.visually-hidden]:[white-space:nowrap] [&.visually-hidden]:[clip-path:inset(50%)] [&.visually-hidden]:[clip:rect(0,_0,_0,_0)]">
+                        Detalhes
                       </span>
-                      <span className="client-name__details [&_strong]:[font-size:11px] [&_strong]:[font-weight:600] [&_strong]:[color:var(--palette-neutral-e1e2e4)] [&.client-name\_\_details]:[display:grid] [&.client-name\_\_details]:[gap:2px]">
-                        <strong>{client.name}</strong>
-                        <span className="client-status [&.client-status]:[display:flex] [&.client-status]:[gap:5px] [&.client-status]:[font-size:9px] [&.client-status]:[line-height:1] min-[2000px]:[&.client-status]:[font-size:14px]">
-                          <span className="client-status__paid [&.client-status\_\_paid]:[color:var(--palette-green-36bd8f)]">
-                            ● Pagos
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredClients.map((client) => (
+                    <tr
+                      className="client-table-row [&.client-table-row]:[cursor:pointer] [&.client-table-row]:[outline:none] [&:focus-visible]:[box-shadow:inset_0_0_0_1px_var(--palette-blue-685fd5)] [&:focus-visible]:[background:var(--palette-neutral-242629)] [&:hover]:[background:var(--palette-neutral-242629)]"
+                      key={client.id}
+                      tabIndex={0}
+                      aria-label={`Ver informações de ${client.name}`}
+                      onClick={() => {
+                        setSelectedClientId(client.id);
+                        setIsClientOrdersOpen(false);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedClientId(client.id);
+                          setIsClientOrdersOpen(false);
+                        }
+                      }}
+                    >
+                      <td>
+                        <div className="client-name [&.client-name]:[display:flex] [&.client-name]:[align-items:center] [&.client-name]:[gap:9px] min-[2000px]:[&.client-name]:[font-size:13px]">
+                          <span className="client-avatar [&.client-avatar]:[display:grid] [&.client-avatar]:[height:22px] [&.client-avatar]:[width:22px] [&.client-avatar]:[flex:0_0_22px] [&.client-avatar]:[place-items:center] [&.client-avatar]:[border-radius:50%] [&.client-avatar]:[font-size:10px] [&.client-avatar]:[font-weight:700] [&.client-avatar]:[color:var(--palette-neutral-c1c5ce)] [&.client-avatar]:[background:var(--palette-neutral-2b2d32)]">
+                            {client.name.charAt(0)}
                           </span>
-                          {client.balance > 0 && (
-                            <span className="client-status__balance [&.client-status\_\_balance]:[color:var(--palette-green-36bd8f)]">
-                              ● Saldo
+                          <span className="client-name__details [&_strong]:[font-size:11px] [&_strong]:[font-weight:600] [&_strong]:[color:var(--palette-neutral-e1e2e4)] [&.client-name\_\_details]:[display:grid] [&.client-name\_\_details]:[gap:2px]">
+                            <strong>{client.name}</strong>
+                            <span className="client-status [&.client-status]:[display:flex] [&.client-status]:[gap:5px] [&.client-status]:[font-size:9px] [&.client-status]:[line-height:1] min-[2000px]:[&.client-status]:[font-size:14px]">
+                              <span className="client-status__paid [&.client-status\_\_paid]:[color:var(--palette-green-36bd8f)]">
+                                ● Pagos
+                              </span>
+                              {client.balanceCents > 0 && (
+                                <span className="client-status__balance [&.client-status\_\_balance]:[color:var(--palette-green-36bd8f)]">
+                                  ● Saldo
+                                </span>
+                              )}
+                              {client.debtCents > 0 && (
+                                <span className="client-status__debt [&.client-status\_\_debt]:[color:var(--palette-red-ff3c5a)]">
+                                  ● Dívida
+                                </span>
+                              )}
                             </span>
-                          )}
-                          {client.debt > 0 && (
-                            <span className="client-status__debt [&.client-status\_\_debt]:[color:var(--palette-red-ff3c5a)]">
-                              ● Dívida
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                    </div>
-                  </td>
-                  <td>{client.phone}</td>
-                  <td>{client.address}</td>
-                  <td
-                    className={
-                      client.balance > 0
-                        ? "client-amount client-amount--positive [font-weight:700] [color:var(--palette-green-36bd8f)]"
-                        : "client-amount [color:var(--palette-neutral-c1c4cb)]"
-                    }
-                  >
-                    {formatMoney(client.balance)}
-                  </td>
-                  <td
-                    className={
-                      client.debt > 0
-                        ? "client-amount client-amount--debt [font-weight:700] [color:var(--palette-red-ff3158)]"
-                        : "client-amount [color:var(--palette-neutral-c1c4cb)]"
-                    }
-                  >
-                    {formatMoney(client.debt)}
-                  </td>
-                  <td>{client.orders}</td>
-                  <td
-                    className="client-row-more [&.client-row-more]:[width:30px] [&.client-row-more]:[text-align:center] [&.client-row-more]:[font-size:19px!important] [&.client-row-more]:[color:var(--palette-neutral-777d87)!important]"
-                    aria-label={`Detalhes de ${client.name}`}
-                  >
-                    ›
-                  </td>
-                </tr>
-              ))}
-              {filteredClients.length === 0 && (
-                <tr>
-                  <td
-                    className="client-empty [&.client-empty]:[height:80px!important] [&.client-empty]:[text-align:center] [&.client-empty]:[color:var(--palette-neutral-969aa2)]"
-                    colSpan={7}
-                  >
-                    Nenhum cliente encontrado.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <footer className="client-table-card__footer [&.client-table-card\_\_footer]:[display:flex] [&.client-table-card\_\_footer]:[min-height:28px] [&.client-table-card\_\_footer]:[align-items:center] [&.client-table-card\_\_footer]:[padding:0_16px] [&.client-table-card\_\_footer]:[font-size:9px] [&.client-table-card\_\_footer]:[color:var(--palette-neutral-808793)] [&.client-table-card\_\_footer]:[border-top:1px_solid_var(--palette-neutral-292a2d)] min-[2000px]:[&.client-table-card\_\_footer]:[font-size:13px]">
-          {filteredClients.length}{" "}
-          {filteredClients.length === 1 ? "cliente" : "clientes"}
-        </footer>
+                          </span>
+                        </div>
+                      </td>
+                      <td>{client.phone}</td>
+                      <td>{client.address}</td>
+                      <td
+                        className={
+                          client.balanceCents > 0
+                            ? "client-amount client-amount--positive [font-weight:700] [color:var(--palette-green-36bd8f)]"
+                            : "client-amount [color:var(--palette-neutral-c1c4cb)]"
+                        }
+                      >
+                        {formatCentsToBRL(client.balanceCents)}
+                      </td>
+                      <td
+                        className={
+                          client.debtCents > 0
+                            ? "client-amount client-amount--debt [font-weight:700] [color:var(--palette-red-ff3158)]"
+                            : "client-amount [color:var(--palette-neutral-c1c4cb)]"
+                        }
+                      >
+                        {formatCentsToBRL(client.debtCents)}
+                      </td>
+                      <td>{client.orders}</td>
+                      <td
+                        className="client-row-more [&.client-row-more]:[width:30px] [&.client-row-more]:[text-align:center] [&.client-row-more]:[font-size:19px!important] [&.client-row-more]:[color:var(--palette-neutral-777d87)!important]"
+                        aria-label={`Detalhes de ${client.name}`}
+                      >
+                        ›
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredClients.length === 0 && clients.length > 0 && (
+                    <tr>
+                      <td
+                        className="client-empty [&.client-empty]:[height:80px!important] [&.client-empty]:[text-align:center] [&.client-empty]:[color:var(--palette-neutral-969aa2)]"
+                        colSpan={7}
+                      >
+                        Nenhum cliente encontrado.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <footer className="client-table-card__footer [&.client-table-card\_\_footer]:[display:flex] [&.client-table-card\_\_footer]:[min-height:28px] [&.client-table-card\_\_footer]:[align-items:center] [&.client-table-card\_\_footer]:[padding:0_16px] [&.client-table-card\_\_footer]:[font-size:9px] [&.client-table-card\_\_footer]:[color:var(--palette-neutral-808793)] [&.client-table-card\_\_footer]:[border-top:1px_solid_var(--palette-neutral-292a2d)] min-[2000px]:[&.client-table-card\_\_footer]:[font-size:13px]">
+              {filteredClients.length}{" "}
+              {filteredClients.length === 1 ? "cliente" : "clientes"}
+            </footer>
+          </>
+        )}
       </section>
       {isNewClientOpen && (
         <NewClientModal
+          existingClients={clients}
+          isSaving={createClientMutation.isPending}
+          errorMessage={createClientMutation.error?.message}
           onClose={() => setIsNewClientOpen(false)}
-          onSave={(client) => {
-            onAddClient(client);
-            setSearch("");
-            setFilter("all");
-            setIsNewClientOpen(false);
+          onSave={(input) => {
+            createClientMutation.mutate(input, {
+              onSuccess: () => {
+                setSearch("");
+                setFilter("all");
+                setIsNewClientOpen(false);
+              },
+            });
           }}
         />
       )}
-      {selectedClient && isClientOrdersOpen ? (
+      {selectedClient && isClientOrdersOpen && !isEditingClient ? (
         <ClientOrdersModal
           client={selectedClient}
+          isUpdatingPayment={updatePaymentMutation.isPending}
+          errorMessage={updatePaymentMutation.error?.message}
           onBack={() => setIsClientOrdersOpen(false)}
           onClose={closeClientDetails}
           onSetPaymentStatus={(orderNumber, paymentStatus) =>
-            onSetOrderPaymentStatus(
-              selectedClient.phone,
+            updatePaymentMutation.mutate({
+              clientId: selectedClient.id,
               orderNumber,
               paymentStatus,
-            )
+            })
           }
         />
-      ) : selectedClient ? (
+      ) : selectedClient && !isEditingClient ? (
         <ClientDetailsModal
           client={selectedClient}
           onClose={closeClientDetails}
           onViewOrders={() => setIsClientOrdersOpen(true)}
+          onEdit={() => {
+            updateClientMutation.reset();
+            deleteClientMutation.reset();
+            setIsEditingClient(true);
+          }}
         />
       ) : null}
+      {selectedClient && isEditingClient && (
+        <NewClientModal
+          client={selectedClient}
+          isDeleting={deleteClientMutation.isPending}
+          isSaving={updateClientMutation.isPending}
+          errorMessage={updateClientMutation.error?.message}
+          deleteErrorMessage={deleteClientMutation.error?.message}
+          onClose={() => setIsEditingClient(false)}
+          onDelete={() =>
+            deleteClientMutation.mutate(selectedClient.id, {
+              onSuccess: closeClientDetails,
+            })
+          }
+          onSave={(input) => {
+            updateClientMutation.mutate(
+              {
+                ...input,
+                id: selectedClient.id,
+              },
+              { onSuccess: () => setIsEditingClient(false) },
+            );
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -399,7 +479,11 @@ function ClientOrdersList({
 
 function ClientOrderContent({ order }: { order: ClientOrder }) {
   const paymentLabel =
-    order.paymentStatus === "credit" ? "Fiado" : `${order.status} · Pago`;
+    order.paymentStatus === "credit"
+      ? "Fiado"
+      : order.status === "Fiado" || order.status === "Pago"
+        ? "Pago"
+        : `${order.status} · Pago`;
 
   return (
     <>
@@ -409,7 +493,7 @@ function ClientOrderContent({ order }: { order: ClientOrder }) {
         <p>{order.summary}</p>
       </div>
       <div className="client-recent-order__total [&_span]:[border-radius:10px] [&_span]:[padding:3px_6px] [&_span]:[font-size:8px] [&_span]:[color:var(--palette-green-48c49d)] [&_span]:[background:var(--palette-green-164638)] [&_strong]:[font-size:9px] [&_strong]:[color:var(--palette-neutral-e1e2e4)] [&.client-recent-order\_\_total]:[display:grid] [&.client-recent-order\_\_total]:[flex:0_0_auto] [&.client-recent-order\_\_total]:[justify-items:end] [&.client-recent-order\_\_total]:[gap:4px]">
-        <strong>{order.total}</strong>
+        <strong>{formatCentsToBRL(order.totalCents)}</strong>
         <span
           className={
             order.paymentStatus === "credit"
@@ -428,10 +512,12 @@ function ClientDetailsModal({
   client,
   onClose,
   onViewOrders,
+  onEdit,
 }: {
   client: Client;
   onClose: () => void;
   onViewOrders: () => void;
+  onEdit: () => void;
 }) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -447,9 +533,6 @@ function ClientDetailsModal({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [onClose]);
-
-  const formatMoney = (value: number) =>
-    value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   return (
     <div
@@ -468,7 +551,11 @@ function ClientDetailsModal({
           <div>
             <h2 id="client-details-title">{client.name}</h2>
             <p>
-              Cliente desde {client.registeredSince ?? "data não informada"}
+              Cliente desde{" "}
+              {new Intl.DateTimeFormat("pt-BR", {
+                month: "long",
+                year: "numeric",
+              }).format(new Date(client.registeredAt))}
               {client.lastOrder && (
                 <> &nbsp;·&nbsp; Último pedido: {client.lastOrder}</>
               )}
@@ -493,24 +580,24 @@ function ClientDetailsModal({
               <span>Saldo na casa</span>
               <strong
                 className={
-                  client.balance > 0
+                  client.balanceCents > 0
                     ? "is-positive [.client-detail-stats_&]:[color:var(--palette-green-32c18f)]"
                     : ""
                 }
               >
-                {formatMoney(client.balance)}
+                {formatCentsToBRL(client.balanceCents)}
               </strong>
             </article>
             <article>
               <span>Dívida / Débitos</span>
               <strong
                 className={
-                  client.debt > 0
+                  client.debtCents > 0
                     ? "is-debt [.client-detail-stats_&]:[color:var(--palette-red-ff3158)]"
                     : ""
                 }
               >
-                {formatMoney(client.debt)}
+                {formatCentsToBRL(client.debtCents)}
               </strong>
             </article>
             <article>
@@ -600,12 +687,15 @@ function ClientDetailsModal({
             <button
               className="client-details-edit [&.client-details-edit]:[min-height:27px] [&.client-details-edit]:[border-radius:6px] [&.client-details-edit]:[padding:0_10px] [&.client-details-edit]:[font-size:9px] [&.client-details-edit]:[color:var(--palette-neutral-c1c4cb)] [&.client-details-edit]:[background:var(--palette-neutral-292b2f)] [&.client-details-edit]:[border:0]"
               type="button"
+              onClick={onEdit}
             >
               ▧ &nbsp;Editar Cliente
             </button>
             <button
               className="new-order [&.new-order]:[display:inline-flex] [&.new-order]:[min-height:28px] [&.new-order]:[cursor:pointer] [&.new-order]:[align-items:center] [&.new-order]:[justify-content:center] [&.new-order]:[border-radius:7px] [&.new-order]:[padding:0_13px] [&.new-order]:[font-size:12px] [&.new-order]:[font-weight:700] [&.new-order]:[white-space:nowrap] [&.new-order]:[color:white] [&.new-order]:[box-shadow:0_4px_12px_var(--palette-rgb-255-40-81-alpha-20)] [&.new-order]:[background:var(--palette-red-ff2851)] [&.new-order]:[border:0] min-[2000px]:[&.new-order]:[font-size:13px] [.client-details-modal\_\_footer_&]:[min-height:27px] [.client-details-modal\_\_footer_&]:[padding:0_10px] [.client-details-modal\_\_footer_&]:[font-size:10px]"
               type="button"
+              disabled
+              title="A criação de pedidos será implementada em uma etapa posterior."
             >
               ＋ &nbsp;Criar Pedido
             </button>
@@ -618,11 +708,15 @@ function ClientDetailsModal({
 
 function ClientOrdersModal({
   client,
+  isUpdatingPayment,
+  errorMessage,
   onBack,
   onClose,
   onSetPaymentStatus,
 }: {
   client: Client;
+  isUpdatingPayment: boolean;
+  errorMessage?: string;
   onBack: () => void;
   onClose: () => void;
   onSetPaymentStatus: (
@@ -679,6 +773,7 @@ function ClientOrdersModal({
         </header>
 
         <div className="client-details-modal__content client-orders-modal__content [&.client-details-modal\_\_content]:[display:grid] [&.client-details-modal\_\_content]:[min-height:0] [&.client-details-modal\_\_content]:[scrollbar-width:thin] [&.client-details-modal\_\_content]:[scrollbar-color:var(--palette-neutral-3a3b3e)_transparent] [&.client-details-modal\_\_content]:[gap:11px] [&.client-details-modal\_\_content]:[overflow-y:auto] [&.client-details-modal\_\_content]:[padding:14px_16px] [&.client-orders-modal\_\_content]:[display:flex] [&.client-orders-modal\_\_content]:[flex:1] [&.client-orders-modal\_\_content]:[flex-direction:column] [&.client-orders-modal\_\_content]:[gap:12px]">
+          {errorMessage && <ErrorMessage message={errorMessage} />}
           {orders.length === 0 ? (
             <p className="client-recent-orders__empty [&.client-recent-orders\_\_empty]:[border-radius:8px] [&.client-recent-orders\_\_empty]:[padding:14px] [&.client-recent-orders\_\_empty]:[text-align:center] [&.client-recent-orders\_\_empty]:[font-size:9px] [&.client-recent-orders\_\_empty]:[color:var(--palette-neutral-92969f)] [&.client-recent-orders\_\_empty]:[border:1px_solid_var(--palette-neutral-2c2e31)]">
               Nenhum pedido registrado para {client.name}.
@@ -748,7 +843,7 @@ function ClientOrdersModal({
                     </div>
                     <div>
                       <span>Total do pedido</span>
-                      <strong>{order.total}</strong>
+                      <strong>{formatCentsToBRL(order.totalCents)}</strong>
                     </div>
                   </section>
                 </div>
@@ -758,7 +853,9 @@ function ClientOrdersModal({
                     <button
                       className="mark-order-credit [&.mark-order-credit]:[min-height:29px] [&.mark-order-credit]:[cursor:pointer] [&.mark-order-credit]:[border-radius:6px] [&.mark-order-credit]:[padding:0_12px] [&.mark-order-credit]:[font-size:10px] [&.mark-order-credit]:[font-weight:700] [&.mark-order-credit]:[color:var(--palette-orange-e4be73)] [&.mark-order-credit]:[background:var(--palette-neutral-332a1b)] [&.mark-order-credit]:[border:1px_solid_var(--palette-amber-554729)] max-[680px]:[&.mark-order-credit]:[padding-right:7px] max-[680px]:[&.mark-order-credit]:[padding-left:7px] max-[680px]:[&.mark-order-credit]:[font-size:9px] max-[680px]:[&.mark-order-credit]:[white-space:nowrap] [&:disabled]:[cursor:default] [&:disabled]:[border-color:var(--palette-neutral-34363a)] [&:disabled]:[color:var(--palette-neutral-898e97)] [&:disabled]:[background:var(--palette-neutral-28292c)] [&:hover]:[background:var(--palette-orange-443821)]"
                       type="button"
-                      disabled={order.paymentStatus === "credit"}
+                      disabled={
+                        isUpdatingPayment || order.paymentStatus === "credit"
+                      }
                       aria-pressed={order.paymentStatus === "credit"}
                       onClick={() => onSetPaymentStatus(order.number, "credit")}
                     >
@@ -767,7 +864,9 @@ function ClientOrdersModal({
                     <button
                       className="mark-order-paid [&.mark-order-paid]:[min-height:29px] [&.mark-order-paid]:[cursor:pointer] [&.mark-order-paid]:[border-radius:6px] [&.mark-order-paid]:[padding:0_12px] [&.mark-order-paid]:[font-size:10px] [&.mark-order-paid]:[font-weight:700] [&.mark-order-paid]:[color:var(--palette-green-55d0a6)] [&.mark-order-paid]:[background:var(--palette-green-164638)] [&.mark-order-paid]:[border:0] max-[680px]:[&.mark-order-paid]:[padding-right:7px] max-[680px]:[&.mark-order-paid]:[padding-left:7px] max-[680px]:[&.mark-order-paid]:[font-size:9px] max-[680px]:[&.mark-order-paid]:[white-space:nowrap] [&:disabled]:[cursor:default] [&:disabled]:[border-color:var(--palette-neutral-34363a)] [&:disabled]:[color:var(--palette-neutral-898e97)] [&:disabled]:[background:var(--palette-neutral-28292c)] [&:hover]:[background:var(--palette-green-1d5a48)]"
                       type="button"
-                      disabled={order.paymentStatus === "paid"}
+                      disabled={
+                        isUpdatingPayment || order.paymentStatus === "paid"
+                      }
                       aria-pressed={order.paymentStatus === "paid"}
                       onClick={() => onSetPaymentStatus(order.number, "paid")}
                     >
@@ -801,26 +900,110 @@ function ClientOrdersModal({
   );
 }
 
+function ClientSuggestions({
+  clients,
+  message,
+}: {
+  clients: Client[];
+  message: string;
+}) {
+  if (clients.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      className={CLIENT_SUGGESTIONS_CLASS}
+      role="status"
+      aria-live="polite"
+    >
+      <p>{message}</p>
+      <ul>
+        {clients.map((client) => (
+          <li key={client.id}>
+            <strong>{client.name}</strong>
+            <span>{client.phone}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function NewClientModal({
+  client,
+  existingClients = [],
+  isDeleting = false,
+  isSaving,
+  errorMessage,
+  deleteErrorMessage,
   onClose,
+  onDelete,
   onSave,
 }: {
+  client?: Client;
+  existingClients?: Client[];
+  isDeleting?: boolean;
+  isSaving: boolean;
+  errorMessage?: string;
+  deleteErrorMessage?: string;
   onClose: () => void;
-  onSave: (client: Client) => void;
+  onDelete?: () => void;
+  onSave: (input: NewClientInput) => void;
 }) {
-  const [additionalPhoneCount, setAdditionalPhoneCount] = useState(0);
-  const [additionalAddressCount, setAdditionalAddressCount] = useState(0);
+  const [additionalPhoneCount, setAdditionalPhoneCount] = useState(
+    client?.additionalPhones.length ?? 0,
+  );
+  const [additionalAddressCount, setAdditionalAddressCount] = useState(
+    client?.additionalAddresses.length ?? 0,
+  );
+  const addressParts = parseClientAddress(client?.address ?? "");
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    getValues,
+    setValue,
+    control,
+    formState: { errors, dirtyFields },
   } = useForm<NewClientFormValues>({
-    resolver: zodResolver(NewClientSchema),
+    resolver: zodResolver(NewClientFormSchema),
     defaultValues: {
-      additionalPhones: [],
-      additionalAddresses: [],
+      name: client?.name ?? "",
+      phone: formatBrazilianPhoneInput(client?.phone ?? ""),
+      ...addressParts,
+      additionalPhones:
+        client?.additionalPhones.map(formatBrazilianPhoneInput) ?? [],
+      additionalAddresses: client?.additionalAddresses ?? [],
     },
   });
+  const primaryPhoneRegistration = register("phone");
+  const numberRegistration = register("number");
+  const nameQuery = normalizeClientName(
+    useWatch({ control, name: "name" }),
+  );
+  const phoneQuery = normalizePhoneForComparison(
+    useWatch({ control, name: "phone" }),
+  );
+  const nameSuggestions =
+    !client && nameQuery.length >= 2
+      ? existingClients
+          .filter((existingClient) =>
+            normalizeClientName(existingClient.name).startsWith(nameQuery),
+          )
+          .slice(0, 5)
+      : [];
+  const phoneSuggestions =
+    !client && phoneQuery.length >= 3
+      ? existingClients
+          .filter((existingClient) =>
+            normalizePhoneForComparison(existingClient.phone).startsWith(
+              phoneQuery,
+            ),
+          )
+          .slice(0, 5)
+      : [];
+  const submissionInProgress = useRef(false);
+  const wasSaving = useRef(isSaving);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -837,17 +1020,63 @@ function NewClientModal({
     };
   }, [onClose]);
 
-  const submitClient = (values: NewClientFormValues) => {
+  useEffect(() => {
+    if (wasSaving.current && !isSaving) {
+      submissionInProgress.current = false;
+    }
+
+    wasSaving.current = isSaving;
+  }, [isSaving]);
+
+  const submitClient = ({
+    street,
+    number,
+    neighborhood,
+    complement,
+    ...values
+  }: NewClientFormValues) => {
+    if (isSaving || submissionInProgress.current) {
+      return;
+    }
+
+    submissionInProgress.current = true;
+    const addressWasChanged = [
+      dirtyFields.street,
+      dirtyFields.number,
+      dirtyFields.neighborhood,
+      dirtyFields.complement,
+    ].some(Boolean);
+
     onSave({
       name: values.name,
       phone: values.phone,
-      address: values.address,
+      address:
+        client && !addressWasChanged
+          ? client.address
+          : formatClientAddress({ street, number, neighborhood, complement }),
       additionalPhones: values.additionalPhones?.filter(Boolean),
       additionalAddresses: values.additionalAddresses?.filter(Boolean),
-      balance: 0,
-      debt: 0,
-      orders: 0,
     });
+  };
+
+  const removeAdditionalPhone = (index: number) => {
+    const additionalPhones = getValues("additionalPhones") ?? [];
+    setValue(
+      "additionalPhones",
+      additionalPhones.filter((_, currentIndex) => currentIndex !== index),
+      { shouldDirty: true },
+    );
+    setAdditionalPhoneCount((count) => Math.max(count - 1, 0));
+  };
+
+  const removeAdditionalAddress = (index: number) => {
+    const additionalAddresses = getValues("additionalAddresses") ?? [];
+    setValue(
+      "additionalAddresses",
+      additionalAddresses.filter((_, currentIndex) => currentIndex !== index),
+      { shouldDirty: true },
+    );
+    setAdditionalAddressCount((count) => Math.max(count - 1, 0));
   };
 
   return (
@@ -870,9 +1099,13 @@ function NewClientModal({
             <span aria-hidden="true">+</span>
           </span>
           <div className="new-order-modal__heading [&_h2]:[margin:0] [&_h2]:[font-size:13px] [&_h2]:[line-height:1.3] [&_h2]:[font-weight:700] [&_h2]:[color:var(--palette-neutral-f0f0f2)] min-[2000px]:[&_h2]:[font-size:15px] [&_p]:[margin:1px_0_0] [&_p]:[overflow:hidden] [&_p]:[font-size:9px] [&_p]:[text-overflow:ellipsis] [&_p]:[white-space:nowrap] [&_p]:[color:var(--palette-neutral-92949a)] min-[2000px]:[&_p]:[font-size:11px] [&.new-order-modal\_\_heading]:[min-width:0] [&.new-order-modal\_\_heading]:[flex:1]">
-            <h2 id="new-client-title">Novo Cliente</h2>
+            <h2 id="new-client-title">
+              {client ? "Editar Cliente" : "Novo Cliente"}
+            </h2>
             <p id="new-client-description">
-              Preencha as informações cadastrais e financeiras do cliente
+              {client
+                ? "Atualize as informações cadastrais do cliente"
+                : "Preencha as informações cadastrais do cliente"}
             </p>
           </div>
           <button
@@ -887,20 +1120,30 @@ function NewClientModal({
 
         <form
           className="new-order-form new-client-form [&.new-client-form]:[gap:11px] [&.new-client-form]:[padding:14px_16px_15px] [&.new-order-form]:[display:grid] [&.new-order-form]:[gap:10px] [&.new-order-form]:[padding:14px_15px_15px] max-[680px]:[&.new-order-form]:[gap:9px] max-[680px]:[&.new-order-form]:[padding:12px]"
-          onSubmit={handleSubmit(submitClient)}
+          onSubmit={(event) => {
+            if (isSaving || submissionInProgress.current) {
+              event.preventDefault();
+              return;
+            }
+
+            void handleSubmit(submitClient)(event);
+          }}
         >
+          {errorMessage && <ErrorMessage message={errorMessage} />}
+          {deleteErrorMessage && <ErrorMessage message={deleteErrorMessage} />}
           <label className="form-field [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:12px] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:12px] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:12px] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:9px] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:11px] [.new-client-form_&_input]:[height:32px]">
             <span className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:9px] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:11px] [.new-client-form_&]:[font-size:9px] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]">
-              Nome completo{" "}
-              <span className="required-mark [&.required-mark]:[color:var(--palette-red-ff526d)]">
-                *
-              </span>
+              Nome completo
             </span>
             <input
               {...register("name")}
               type="text"
               placeholder="Ex: Maria Silva"
               autoComplete="name"
+            />
+            <ClientSuggestions
+              clients={nameSuggestions}
+              message="Clientes já cadastrados com nome semelhante"
             />
             {errors.name && (
               <ErrorMessage message={errors.name.message ?? "Nome inválido"} />
@@ -912,13 +1155,16 @@ function NewClientModal({
               className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:9px] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:11px] [.new-client-form_&]:[font-size:9px] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]"
               htmlFor="client-phone"
             >
-              Telefone / WhatsApp{" "}
-              <span className="required-mark [&.required-mark]:[color:var(--palette-red-ff526d)]">
-                *
-              </span>
+              Telefone / WhatsApp
             </label>
             <input
-              {...register("phone")}
+              {...primaryPhoneRegistration}
+              onChange={(event) => {
+                event.currentTarget.value = formatBrazilianPhoneInput(
+                  event.currentTarget.value,
+                );
+                void primaryPhoneRegistration.onChange(event);
+              }}
               id="client-phone"
               type="tel"
               placeholder="Ex: (11) 91234-5678"
@@ -929,15 +1175,41 @@ function NewClientModal({
                 message={errors.phone.message ?? "Telefone inválido"}
               />
             )}
-            {Array.from({ length: additionalPhoneCount }, (_, index) => (
-              <input
-                key={index}
-                {...register(`additionalPhones.${index}`)}
-                type="tel"
-                placeholder="Telefone adicional"
-                aria-label={`Telefone adicional ${index + 1}`}
-              />
-            ))}
+            <ClientSuggestions
+              clients={phoneSuggestions}
+              message="Clientes já cadastrados com telefone semelhante"
+            />
+            {Array.from({ length: additionalPhoneCount }, (_, index) => {
+              const phoneRegistration = register(`additionalPhones.${index}`);
+
+              return (
+                <div
+                  className="[display:flex] [align-items:center] [gap:6px]"
+                  key={index}
+                >
+                  <input
+                    className="[min-width:0] [flex:1]"
+                    {...phoneRegistration}
+                    onChange={(event) => {
+                      event.currentTarget.value = formatBrazilianPhoneInput(
+                        event.currentTarget.value,
+                      );
+                      void phoneRegistration.onChange(event);
+                    }}
+                    type="tel"
+                    placeholder="Telefone adicional"
+                    aria-label={`Telefone adicional ${index + 1}`}
+                  />
+                  <button
+                    className="additional-field-remove [&.additional-field-remove]:[min-height:24px] [&.additional-field-remove]:[cursor:pointer] [&.additional-field-remove]:[border-radius:5px] [&.additional-field-remove]:[padding:0_8px] [&.additional-field-remove]:[font-size:8px] [&.additional-field-remove]:[font-weight:600] [&.additional-field-remove]:[color:var(--palette-red-ff5260)] [&.additional-field-remove]:[background:var(--palette-pink-3b2029)] [&.additional-field-remove]:[border:1px_solid_var(--palette-red-59303a)]"
+                    type="button"
+                    onClick={() => removeAdditionalPhone(index)}
+                  >
+                    Remover
+                  </button>
+                </div>
+              );
+            })}
             <button
               className="additional-field-button [&_span]:[font-size:11px] [&_span]:[color:var(--palette-red-ff4260)] [&.additional-field-button]:[display:inline-flex] [&.additional-field-button]:[min-height:21px] [&.additional-field-button]:[cursor:pointer] [&.additional-field-button]:[align-items:center] [&.additional-field-button]:[gap:5px] [&.additional-field-button]:[justify-self:start] [&.additional-field-button]:[border-radius:5px] [&.additional-field-button]:[padding:0_8px] [&.additional-field-button]:[font-size:9px] [&.additional-field-button]:[font-weight:600] [&.additional-field-button]:[color:var(--palette-neutral-b7bac1)] [&.additional-field-button]:[background:var(--palette-neutral-1b1c1f)] [&.additional-field-button]:[border:1px_solid_var(--palette-neutral-303236)] [&:hover]:[border-color:var(--palette-neutral-484a50)] [&:hover]:[color:var(--palette-neutral-f0f0f1)]"
               type="button"
@@ -948,39 +1220,101 @@ function NewClientModal({
           </div>
 
           <div className="client-address-group [&.client-address-group]:[display:grid] [&.client-address-group]:[gap:5px] [&.client-address-group]:[border-radius:0] [&.client-address-group]:[padding:0] [&.client-address-group]:[background:transparent] [&.client-address-group]:[border:0]">
-            <label className="form-field [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:12px] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:12px] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:12px] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:9px] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:11px] [.new-client-form_&_input]:[height:32px]">
-              <span className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:9px] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:11px] [.new-client-form_&]:[font-size:9px] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]">
-                Endereço principal{" "}
-                <span className="required-mark [&.required-mark]:[color:var(--palette-red-ff526d)]">
-                  *
-                </span>
-              </span>
-              <input
-                {...register("address")}
-                type="text"
-                placeholder="Ex: Rua General Gurgel, 118 - Riozinho. Restaurante Naza Refeições"
-                autoComplete="street-address"
-              />
-              {errors.address && (
-                <ErrorMessage
-                  message={errors.address.message ?? "Endereço inválido"}
-                />
-              )}
-            </label>
-            {Array.from({ length: additionalAddressCount }, (_, index) => (
+            <div className="[display:grid] [grid-template-columns:1fr_1fr_1fr] [gap:7px] max-[400px]:[grid-template-columns:1fr]">
               <label
-                className="form-field [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:12px] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:12px] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:12px] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:9px] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:11px] [.new-client-form_&_input]:[height:32px]"
+                className={`${CLIENT_ADDRESS_FIELD_CLASS} [grid-column:span_2] max-[400px]:[grid-column:1_/_-1]`}
+              >
+                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Logradouro</span>
+                <input
+                  {...register("street")}
+                  type="text"
+                  placeholder="Ex: Rua General Gurjão"
+                  autoComplete="address-line1"
+                />
+                {errors.street && (
+                  <ErrorMessage
+                    message={errors.street.message ?? "Informe o logradouro"}
+                  />
+                )}
+              </label>
+              <label className={CLIENT_ADDRESS_FIELD_CLASS}>
+                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Número</span>
+                <input
+                  {...numberRegistration}
+                  onChange={(event) => {
+                    event.currentTarget.value = event.currentTarget.value
+                      .replace(/\D/g, "")
+                      .slice(0, 10);
+                    void numberRegistration.onChange(event);
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={10}
+                  placeholder="S/N"
+                />
+                {errors.number && (
+                  <ErrorMessage
+                    message={errors.number.message ?? "Número inválido"}
+                  />
+                )}
+              </label>
+              <label className={CLIENT_ADDRESS_FIELD_CLASS}>
+                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Bairro</span>
+                <input
+                  {...register("neighborhood")}
+                  type="text"
+                  placeholder="Ex: Riozinho"
+                  autoComplete="address-level3"
+                />
+                {errors.neighborhood && (
+                  <ErrorMessage
+                    message={errors.neighborhood.message ?? "Informe o bairro"}
+                  />
+                )}
+              </label>
+              <label
+                className={`${CLIENT_ADDRESS_FIELD_CLASS} [grid-column:span_2] max-[400px]:[grid-column:1_/_-1]`}
+              >
+                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Complemento</span>
+                <input
+                  {...register("complement")}
+                  type="text"
+                  placeholder="Ex: Restaurante Naza Refeições"
+                  autoComplete="address-line2"
+                />
+                {errors.complement && (
+                  <ErrorMessage
+                    message={
+                      errors.complement.message ?? "Complemento inválido"
+                    }
+                  />
+                )}
+              </label>
+            </div>
+            {Array.from({ length: additionalAddressCount }, (_, index) => (
+              <div
+                className="[display:flex] [align-items:flex-end] [gap:6px]"
                 key={index}
               >
-                <span className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:9px] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:11px] [.new-client-form_&]:[font-size:9px] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]">
-                  Endereço adicional {index + 1}
-                </span>
-                <input
-                  {...register(`additionalAddresses.${index}`)}
-                  type="text"
-                  placeholder="Informe outro endereço"
-                />
-              </label>
+                <label className="form-field [min-width:0] [flex:1] [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:12px] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:12px] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:12px] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:9px] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:11px] [.new-client-form_&_input]:[height:32px]">
+                  <span className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:9px] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:11px] [.new-client-form_&]:[font-size:9px] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]">
+                    Endereço adicional {index + 1}
+                  </span>
+                  <input
+                    {...register(`additionalAddresses.${index}`)}
+                    type="text"
+                    placeholder="Informe outro endereço"
+                  />
+                </label>
+                <button
+                  className="additional-field-remove [&.additional-field-remove]:[min-height:24px] [&.additional-field-remove]:[cursor:pointer] [&.additional-field-remove]:[border-radius:5px] [&.additional-field-remove]:[padding:0_8px] [&.additional-field-remove]:[font-size:8px] [&.additional-field-remove]:[font-weight:600] [&.additional-field-remove]:[color:var(--palette-red-ff5260)] [&.additional-field-remove]:[background:var(--palette-pink-3b2029)] [&.additional-field-remove]:[border:1px_solid_var(--palette-red-59303a)]"
+                  type="button"
+                  onClick={() => removeAdditionalAddress(index)}
+                >
+                  Remover
+                </button>
+              </div>
             ))}
             <div className="client-address-group__footer [&_>_span]:[text-align:right] [&_>_span]:[font-size:8px] [&_>_span]:[color:var(--palette-neutral-747983)] [&.client-address-group\_\_footer]:[display:flex] [&.client-address-group\_\_footer]:[align-items:center] [&.client-address-group\_\_footer]:[justify-content:space-between] [&.client-address-group\_\_footer]:[gap:8px]">
               <button
@@ -994,21 +1328,45 @@ function NewClientModal({
             </div>
           </div>
 
-          <footer className="new-order-form__footer [&_button]:[min-height:30px] [&_button]:[cursor:pointer] [&_button]:[border-radius:5px] [&_button]:[font-size:9px] [&_button]:[font-weight:700] [&_button]:[border:0] [&.new-order-form\_\_footer]:[margin-top:2px] [&.new-order-form\_\_footer]:[display:grid] [&.new-order-form\_\_footer]:[grid-template-columns:1fr_1fr] [&.new-order-form\_\_footer]:[align-items:center] [&.new-order-form\_\_footer]:[gap:7px] [&.new-order-form\_\_footer]:[padding-top:9px] [&.new-order-form\_\_footer]:[border-top:1px_solid_var(--palette-neutral-2e2f32)] max-[680px]:[&.new-order-form\_\_footer]:[grid-template-columns:auto_auto] [.new-client-form_&]:[margin-top:1px] [.new-client-form_&]:[grid-template-columns:auto_auto] [.new-client-form_&]:[justify-content:end] [.new-client-form_&]:[gap:8px]">
-            <button
-              className="form-cancel [&.form-cancel]:[justify-self:end] [&.form-cancel]:[padding:0_10px] [&.form-cancel]:[color:var(--palette-neutral-a4a6ac)] [&.form-cancel]:[background:transparent] min-[2000px]:[&.form-cancel]:[font-size:11px] [&:hover]:[color:white]"
-              type="button"
-              onClick={onClose}
-            >
-              Cancelar
-            </button>
-            <button
-              className="form-submit [&_span]:[margin-right:5px] [&_span]:[color:var(--palette-neutral-ffffff)] [&.form-submit]:[padding:0_12px] [&.form-submit]:[color:white] [&.form-submit]:[box-shadow:0_3px_10px_var(--palette-rgb-255-40-81-alpha-18)] [&.form-submit]:[background:var(--palette-red-ff2851)] min-[2000px]:[&.form-submit]:[font-size:11px] [&:hover]:[background:var(--palette-red-ff4164)] [.new-client-form_&]:[min-width:110px]"
-              type="submit"
-            >
-              <span aria-hidden="true">▣</span>
-              Salvar Cliente
-            </button>
+          <footer className="new-order-form__footer [&_button]:[min-height:30px] [&_button]:[cursor:pointer] [&_button]:[border-radius:5px] [&_button]:[font-size:9px] [&_button]:[font-weight:700] [&_button]:[border:0] [&.new-order-form\_\_footer]:[margin-top:2px] [&.new-order-form\_\_footer]:[display:flex] [&.new-order-form\_\_footer]:[align-items:center] [&.new-order-form\_\_footer]:[justify-content:space-between] [&.new-order-form\_\_footer]:[gap:8px] [&.new-order-form\_\_footer]:[padding-top:9px] [&.new-order-form\_\_footer]:[border-top:1px_solid_var(--palette-neutral-2e2f32)] [.new-client-form_&]:[margin-top:1px]">
+            {client && onDelete && (
+              <button
+                className="client-details-delete [&.client-details-delete]:[padding:0_10px] [&.client-details-delete]:[color:var(--palette-red-ff526d)] [&.client-details-delete]:[background:var(--palette-pink-3b2029)] [&.client-details-delete]:[border:1px_solid_var(--palette-red-59303a)] [&:disabled]:[cursor:wait] [&:disabled]:[opacity:0.6]"
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  const confirmed = window.confirm(
+                    `Tem certeza de que deseja excluir o cliente "${client.name}"?\n\nEsta ação é permanente e excluirá todos os dados deste cliente, incluindo contatos, endereços, pedidos, itens dos pedidos e histórico financeiro. Não é possível desfazer.`,
+                  );
+
+                  if (confirmed) {
+                    onDelete();
+                  }
+                }}
+              >
+                {isDeleting ? "Excluindo..." : "Excluir Cliente"}
+              </button>
+            )}
+            <div className="[margin-left:auto] [display:flex] [align-items:center] [justify-content:flex-end] [gap:8px]">
+              <button
+                className="form-cancel [&.form-cancel]:[justify-self:end] [&.form-cancel]:[padding:0_10px] [&.form-cancel]:[color:var(--palette-neutral-a4a6ac)] [&.form-cancel]:[background:transparent] min-[2000px]:[&.form-cancel]:[font-size:11px] [&:hover]:[color:white]"
+                type="button"
+                onClick={onClose}
+              >
+                Cancelar
+              </button>
+              <button
+                className="form-submit [&_span]:[margin-right:5px] [&_span]:[color:var(--palette-neutral-ffffff)] [&.form-submit]:[padding:0_12px] [&.form-submit]:[color:white] [&.form-submit]:[box-shadow:0_3px_10px_var(--palette-rgb-255-40-81-alpha-18)] [&.form-submit]:[background:var(--palette-red-ff2851)] min-[2000px]:[&.form-submit]:[font-size:11px] [&:hover]:[background:var(--palette-red-ff4164)] [.new-client-form_&]:[min-width:110px]"
+                type="submit"
+                disabled={isSaving}
+              >
+                {isSaving
+                  ? "Salvando..."
+                  : client
+                    ? "Salvar alterações"
+                    : "Salvar Cliente"}
+              </button>
+            </div>
           </footer>
         </form>
       </section>
