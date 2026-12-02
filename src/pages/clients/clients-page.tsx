@@ -837,8 +837,16 @@ function ClientOrdersModal({
                         }
                       >
                         {order.paymentStatus === "credit"
-                          ? "Fiado · Pendente"
-                          : "Pago"}
+                          ? order.paidCents > 0
+                            ? `Pago parcialmente · falta ${formatCentsToBRL(
+                                order.totalCents - order.paidCents,
+                              )}`
+                            : "Fiado · Pendente"
+                          : order.paidCents > order.totalCents
+                            ? `Pago a mais · saldo ${formatCentsToBRL(
+                                order.paidCents - order.totalCents,
+                              )}`
+                            : "Pago"}
                       </strong>
                     </div>
                     <div>

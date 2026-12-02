@@ -57,8 +57,10 @@ const OrderRowSchema = z.object({
   summary: z.string(),
   payment_method: z.string(),
   total_cents: z.number().int().nonnegative(),
+  paid_cents: z.number().int().nonnegative(),
   status: z.string(),
   payment_status: z.enum(["credit", "paid"]),
+  items_json: z.string(),
 });
 
 const OrderItemRowSchema = z.object({
@@ -204,15 +206,30 @@ export async function listClients(): Promise<Client[]> {
             clients.name,
             clients.phone,
             clients.address,
-            clients.balance_cents,
+            clients.balance_cents + COALESCE((
+              SELECT SUM(
+                CASE
+                  WHEN client_orders.paid_cents > client_orders.total_cents
+                  THEN client_orders.paid_cents - client_orders.total_cents
+                  ELSE 0
+                END
+              )
+              FROM client_orders
+              WHERE client_orders.client_id = clients.id
+            ), 0) AS balance_cents,
             clients.orders_count,
             clients.lifetime_orders,
             clients.registered_at,
             (
-              SELECT SUM(client_orders.total_cents)
+              SELECT SUM(
+                CASE
+                  WHEN client_orders.total_cents > client_orders.paid_cents
+                  THEN client_orders.total_cents - client_orders.paid_cents
+                  ELSE 0
+                END
+              )
               FROM client_orders
               WHERE client_orders.client_id = clients.id
-                AND client_orders.payment_status = 'credit'
             ) AS debt_cents
           FROM clients
           ORDER BY clients.name COLLATE NOCASE
@@ -229,7 +246,7 @@ export async function listClients(): Promise<Client[]> {
       db.select<unknown[]>(`
           SELECT
             id, client_id, order_number, order_date, summary, payment_method,
-            total_cents, status, payment_status
+            total_cents, paid_cents, status, payment_status, items_json
           FROM client_orders
           ORDER BY id DESC
         `),
@@ -247,18 +264,26 @@ export async function listClients(): Promise<Client[]> {
     const parsedClients = clients.map((client) => {
       const recentOrders = orders
         .filter((order) => order.client_id === client.id)
-        .map((order) => ({
-          number: order.order_number,
-          date: order.order_date,
-          summary: order.summary,
-          items: orderItems
+        .map((order) => {
+          const storedItems = z.array(z.string()).parse(
+            JSON.parse(order.items_json),
+          );
+          const legacyItems = orderItems
             .filter((item) => item.order_id === order.id)
-            .map((item) => item.item),
-          paymentMethod: order.payment_method,
-          totalCents: order.total_cents,
-          status: order.status,
-          paymentStatus: order.payment_status,
-        }));
+            .map((item) => item.item);
+
+          return {
+            number: order.order_number,
+            date: order.order_date,
+            summary: order.summary,
+            items: storedItems.length > 0 ? storedItems : legacyItems,
+            paymentMethod: order.payment_method,
+            totalCents: order.total_cents,
+            paidCents: order.paid_cents,
+            status: order.status,
+            paymentStatus: order.payment_status,
+          };
+        });
 
       return ClientSchema.parse({
         id: client.id,
@@ -373,7 +398,12 @@ export async function updateClientOrderPayment(
     const result = await db.execute(
       `UPDATE client_orders
       SET payment_status = $1,
-          payment_method = CASE WHEN $1 = 'credit' THEN 'Fiado' ELSE payment_method END
+          paid_cents = CASE WHEN $1 = 'credit' THEN 0 ELSE total_cents END,
+          payment_method = CASE
+            WHEN $1 = 'credit' THEN 'Fiado'
+            WHEN payment_method = 'Fiado' THEN 'Pix'
+            ELSE payment_method
+          END
       WHERE client_id = $2 AND order_number = $3`,
       [input.paymentStatus, input.clientId, input.orderNumber],
     );

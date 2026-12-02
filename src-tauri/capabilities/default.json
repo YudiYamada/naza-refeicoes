@@ -8,6 +8,17 @@
   "permissions": [
     "core:default",
     "sql:default",
-    "sql:allow-execute"
+    "sql:allow-execute",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "whatsapp://send*"
+        },
+        {
+          "url": "https://web.whatsapp.com/send*"
+        }
+      ]
+    }
   ]
 }

@@ -61,10 +61,101 @@ async function runMigrations(db: Database): Promise<void> {
       summary TEXT NOT NULL,
       payment_method TEXT NOT NULL,
       total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
+      paid_cents INTEGER NOT NULL DEFAULT 0 CHECK (paid_cents >= 0),
       status TEXT NOT NULL,
       payment_status TEXT NOT NULL CHECK (payment_status IN ('credit', 'paid')),
+      items_json TEXT NOT NULL DEFAULT '[]',
+      delivery_time TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      completed_at TEXT,
       UNIQUE (client_id, order_number)
     );
+  `);
+  const orderColumns = new Set(
+    (
+      await db.select<{ name: string }[]>(
+        "PRAGMA table_info(client_orders)",
+      )
+    ).map((column) => column.name),
+  );
+
+  if (!orderColumns.has("items_json")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]'",
+    );
+  }
+  if (!orderColumns.has("delivery_time")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN delivery_time TEXT NOT NULL DEFAULT ''",
+    );
+  }
+  if (!orderColumns.has("notes")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
+    );
+  }
+  if (!orderColumns.has("paid_cents")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN paid_cents INTEGER NOT NULL DEFAULT 0 CHECK (paid_cents >= 0)",
+    );
+  }
+  if (!orderColumns.has("completed_at")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN completed_at TEXT",
+    );
+  }
+  await db.execute(`
+    UPDATE client_orders
+    SET paid_cents = total_cents
+    WHERE payment_status = 'paid' AND paid_cents = 0
+  `);
+  await db.execute(`
+    UPDATE client_orders
+    SET payment_method = 'Pix'
+    WHERE payment_status = 'paid' AND payment_method = 'Fiado'
+  `);
+  await db.execute(
+    "CREATE INDEX IF NOT EXISTS idx_client_orders_date ON client_orders(order_date)",
+  );
+  await db.execute(`
+    CREATE TRIGGER IF NOT EXISTS trg_client_orders_insert_count
+    AFTER INSERT ON client_orders
+    BEGIN
+      UPDATE clients
+      SET orders_count = orders_count + 1,
+          lifetime_orders = lifetime_orders + 1,
+          updated_at = datetime('now')
+      WHERE id = NEW.client_id;
+    END;
+  `);
+  await db.execute(`
+    CREATE TRIGGER IF NOT EXISTS trg_client_orders_update_client_count
+    AFTER UPDATE OF client_id ON client_orders
+    WHEN OLD.client_id <> NEW.client_id
+    BEGIN
+      UPDATE clients
+      SET orders_count = max(orders_count - 1, 0),
+          lifetime_orders = max(lifetime_orders - 1, 0),
+          updated_at = datetime('now')
+      WHERE id = OLD.client_id;
+
+      UPDATE clients
+      SET orders_count = orders_count + 1,
+          lifetime_orders = lifetime_orders + 1,
+          updated_at = datetime('now')
+      WHERE id = NEW.client_id;
+    END;
+  `);
+  await db.execute(`
+    CREATE TRIGGER IF NOT EXISTS trg_client_orders_delete_count
+    AFTER DELETE ON client_orders
+    BEGIN
+      UPDATE clients
+      SET orders_count = max(orders_count - 1, 0),
+          lifetime_orders = max(lifetime_orders - 1, 0),
+          updated_at = datetime('now')
+      WHERE id = OLD.client_id;
+    END;
   `);
   await db.execute(`
     CREATE TABLE IF NOT EXISTS client_order_items (

@@ -80,6 +80,7 @@ export const ClientOrderSchema = z.object({
   items: z.array(z.string()),
   paymentMethod: z.string().min(1),
   totalCents: z.number().int().nonnegative(),
+  paidCents: z.number().int().nonnegative(),
   status: z.string().min(1),
   paymentStatus: z.enum(["credit", "paid"]),
 });
