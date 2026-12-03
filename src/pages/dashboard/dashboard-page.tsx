@@ -1,74 +1,78 @@
+import { useDashboardStats } from "../../features/dashboard/hooks/use-dashboard-stats";
+import { formatCentsToBRL } from "../../lib/utils/currency";
+
+const PAYMENT_COLORS: Record<string, string> = {
+  Pix: "var(--palette-green-06c995)",
+  Cartão: "var(--palette-blue-3985f4)",
+  Dinheiro: "var(--palette-orange-f5a20b)",
+  Fiado: "var(--palette-red-ff3158)",
+};
+
+const DISH_COLORS = [
+  "var(--palette-red-ff526d)",
+  "var(--palette-blue-3885f4)",
+  "var(--palette-green-35c995)",
+  "var(--palette-blue-8fa9ff)",
+];
+
 export function DashboardPage() {
-  const week = [
-    { day: "Seg", value: "R$ 980", x: 48, y: 129, ordersHeight: 116 },
-    { day: "Ter", value: "R$ 1.120", x: 152, y: 110, ordersHeight: 137 },
-    { day: "Qua", value: "R$ 1.050", x: 256, y: 119, ordersHeight: 127 },
-    {
-      day: "Hoje (Qui)",
-      value: "R$ 1.240",
-      x: 360,
-      y: 81,
-      ordersHeight: 160,
-      current: true,
+  const dashboardQuery = useDashboardStats();
+  const stats = dashboardQuery.data;
+  const weekRevenueMax = Math.max(...(stats?.week.map((day) => day.revenueCents) ?? [0]), 1);
+  const weekOrdersMax = Math.max(...(stats?.week.map((day) => day.ordersCount) ?? [0]), 1);
+  const week = (stats?.week ?? []).map((item, index, days) => ({
+    ...item,
+    day: item.isToday ? `Hoje (${item.day})` : item.day,
+    value: formatCentsToBRL(item.revenueCents),
+    x: days.length === 1 ? 360 : 48 + (index * 624) / (days.length - 1),
+    y: 185 - (item.revenueCents / weekRevenueMax) * 150,
+    ordersHeight:
+      item.ordersCount === 0
+        ? 0
+        : 18 + (item.ordersCount / weekOrdersMax) * 150,
+    current: item.isToday,
+  }));
+  const revenuePath = week
+    .map((item, index) => `${index === 0 ? "M" : "L"}${item.x} ${item.y}`)
+    .join(" ");
+  const revenueAreaPath = week.length
+    ? `${revenuePath} L${week.at(-1)?.x} 200 L${week[0].x} 200 Z`
+    : "";
+  const paymentGradient = (stats?.payments ?? []).reduce(
+    (gradient, payment, index, payments) => {
+      const previousShare = payments
+        .slice(0, index)
+        .reduce((total, entry) => total + entry.count, 0);
+      const start = stats && stats.paymentOrdersCount > 0
+        ? (previousShare / stats.paymentOrdersCount) * 100
+        : 0;
+      const end = stats && stats.paymentOrdersCount > 0
+        ? ((previousShare + payment.count) / stats.paymentOrdersCount) * 100
+        : 0;
+      const color = PAYMENT_COLORS[payment.name] ?? "var(--palette-neutral-71757c)";
+
+      return [...gradient, `${color} ${start}% ${end}%`];
     },
-    { day: "Sex", value: "R$ 1.450", x: 464, y: 75, ordersHeight: 183 },
-    { day: "Sáb", value: "R$ 1.620", x: 568, y: 26, ordersHeight: 191 },
-    { day: "Dom", value: "R$ 890", x: 672, y: 150, ordersHeight: 99 },
-  ];
-  const payments = [
+    [] as string[],
+  );
+  const operationStatuses = [
     {
-      name: "PIX",
-      share: 54,
-      amount: "R$ 670,00",
-      color: "var(--palette-green-06c995)",
-    },
-    {
-      name: "Cartão",
-      share: 28,
-      amount: "R$ 347,00",
-      color: "var(--palette-blue-3985f4)",
-    },
-    {
-      name: "Dinheiro",
-      share: 12,
-      amount: "R$ 148,80",
-      color: "var(--palette-orange-f5a20b)",
-    },
-    {
-      name: "Fiado",
-      share: 6,
-      amount: "R$ 74,20",
-      color: "var(--palette-red-ff3158)",
-    },
-  ];
-  const popularDishes = [
-    {
-      name: "Bife à Cavalo",
-      count: 14,
-      share: 41,
-      amount: "R$ 420,00",
-      color: "var(--palette-red-ff526d)",
+      name: "preparing" as const,
+      label: "Em Preparo",
+      icon: "♨",
+      className: "preparing",
     },
     {
-      name: "Frango Fitness",
-      count: 9,
-      share: 26,
-      amount: "R$ 252,00",
-      color: "var(--palette-blue-3885f4)",
+      name: "delivery" as const,
+      label: "Em Rota",
+      icon: "⌁",
+      className: "delivery",
     },
     {
-      name: "Frango na Chapa",
-      count: 7,
-      share: 21,
-      amount: "R$ 224,00",
-      color: "var(--palette-green-35c995)",
-    },
-    {
-      name: "Picadinho à Jardineira",
-      count: 4,
-      share: 12,
-      amount: "R$ 128,00",
-      color: "var(--palette-blue-8fa9ff)",
+      name: "completed" as const,
+      label: "Entregues",
+      icon: "✓",
+      className: "completed",
     },
   ];
 
@@ -81,6 +85,12 @@ export function DashboardPage() {
         </div>
       </header>
 
+      {dashboardQuery.isError && (
+        <p className="form-message" role="alert">
+          {dashboardQuery.error.message}
+        </p>
+      )}
+
       <section
         className="dashboard-kpis [&.dashboard-kpis]:[display:grid] [&.dashboard-kpis]:[flex:0_0_59px] [&.dashboard-kpis]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.dashboard-kpis]:[gap:10px] max-[680px]:[&.dashboard-kpis]:[flex:0_0_auto] max-[680px]:[&.dashboard-kpis]:[grid-template-columns:repeat(2,_minmax(0,_1fr))]"
         aria-label="Indicadores de hoje"
@@ -88,7 +98,7 @@ export function DashboardPage() {
         <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:9px] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:20px] [&_strong]:[line-height:1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:10px] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
           <div>
             <span>Faturamento do Dia</span>
-            <strong>R$ 1.240,00</strong>
+            <strong>{formatCentsToBRL(stats?.revenueCents ?? 0)}</strong>
           </div>
           <span
             className="dashboard-kpi__icon dashboard-kpi__icon--revenue [&_svg]:[height:15px] [&_svg]:[width:15px] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.dashboard-kpi\_\_icon]:[display:grid] [&.dashboard-kpi\_\_icon]:[height:27px] [&.dashboard-kpi\_\_icon]:[width:27px] [&.dashboard-kpi\_\_icon]:[flex:0_0_27px] [&.dashboard-kpi\_\_icon]:[place-items:center] [&.dashboard-kpi\_\_icon]:[border-radius:5px] [&.dashboard-kpi\_\_icon--revenue]:[color:var(--palette-red-ff647b)] [&.dashboard-kpi\_\_icon--revenue]:[background:var(--palette-pink-4a252f)]"
@@ -104,7 +114,7 @@ export function DashboardPage() {
           <div>
             <span>Pedidos Realizados Hoje</span>
             <strong>
-              34 <small>pedidos</small>
+              {stats?.ordersCount ?? 0} <small>pedidos</small>
             </strong>
           </div>
           <span
@@ -121,7 +131,7 @@ export function DashboardPage() {
           <div>
             <span>A Receber (Fiado)</span>
             <strong className="dashboard-kpi__debt [.dashboard-kpi_&]:[color:var(--palette-red-ff8879)]">
-              R$ 215,00
+              {formatCentsToBRL(stats?.debtCents ?? 0)}
             </strong>
           </div>
           <span
@@ -209,7 +219,7 @@ export function DashboardPage() {
               />
             ))}
             <path
-              d="M48 129 C84 117 115 108 152 110 S220 123 256 119 S325 127 360 81 S430 70 464 75 S541 81 568 26 S640 95 672 150 L672 200 L48 200 Z"
+              d={revenueAreaPath}
               fill="url(#dashboard-revenue-fill)"
             />
             {week.map((item) => (
@@ -229,14 +239,19 @@ export function DashboardPage() {
             ))}
             <path
               className="dashboard-chart-line [&.dashboard-chart-line]:[fill:none] [&.dashboard-chart-line]:[stroke:var(--palette-red-ff526d)] [&.dashboard-chart-line]:[stroke-width:3.5] [&.dashboard-chart-line]:[filter:drop-shadow(0_0_4px_var(--palette-rgb-255-60-92-alpha-50))] [&.dashboard-chart-line]:[stroke-linecap:round] [&.dashboard-chart-line]:[stroke-linejoin:round]"
-              d="M48 129 C84 117 115 108 152 110 S220 123 256 119 S325 127 360 81 S430 70 464 75 S541 81 568 26 S640 95 672 150"
+              d={revenuePath}
             />
-            <circle
-              className="dashboard-chart-point [&.dashboard-chart-point]:[fill:var(--palette-blue-d7ecff)] [&.dashboard-chart-point]:[stroke:var(--palette-red-ff526d)] [&.dashboard-chart-point]:[stroke-width:2]"
-              cx="360"
-              cy="81"
-              r="5"
-            />
+            {week
+              .filter((item) => item.current)
+              .map((item) => (
+                <circle
+                  className="dashboard-chart-point [&.dashboard-chart-point]:[fill:var(--palette-blue-d7ecff)] [&.dashboard-chart-point]:[stroke:var(--palette-red-ff526d)] [&.dashboard-chart-point]:[stroke-width:2]"
+                  key={item.day}
+                  cx={item.x}
+                  cy={item.y}
+                  r="5"
+                />
+              ))}
           </svg>
 
           <div className="dashboard-week-labels [&.dashboard-week-labels]:[margin-top:3px] [&.dashboard-week-labels]:[display:grid] [&.dashboard-week-labels]:[grid-template-columns:repeat(7,_minmax(0,_1fr))] [&.dashboard-week-labels]:[gap:3px]">
@@ -260,34 +275,53 @@ export function DashboardPage() {
           <header className="dashboard-panel__header [&_h2]:[margin:0] [&_h2]:[font-size:10px] [&_h2]:[line-height:1.35] [&_h2]:[font-weight:700] [&_h2]:[color:var(--palette-neutral-e2e3e6)] [&_p]:[margin:2px_0_0] [&_p]:[font-size:9px] [&_p]:[color:var(--palette-neutral-9699a1)] [&.dashboard-panel\_\_header]:[display:flex] [&.dashboard-panel\_\_header]:[align-items:flex-start] [&.dashboard-panel\_\_header]:[justify-content:space-between] [&.dashboard-panel\_\_header]:[gap:10px] [.dashboard-payment-panel_&_h2]:[font-size:11px] [.dashboard-payment-panel_&_p]:[font-size:10px]">
             <div>
               <h2>Formas de Pagamento</h2>
-              <p>Distribuição financeira de hoje</p>
+              <p>Métodos mais usados hoje</p>
             </div>
           </header>
           <div className="dashboard-payment-content [&.dashboard-payment-content]:[display:flex] [&.dashboard-payment-content]:[min-height:0] [&.dashboard-payment-content]:[flex:1] [&.dashboard-payment-content]:[flex-direction:column] [&.dashboard-payment-content]:[align-items:center] [&.dashboard-payment-content]:[justify-content:center] [&.dashboard-payment-content]:[gap:12px] [&.dashboard-payment-content]:[padding:8px_0_2px]">
             <div
               className="dashboard-donut [&_>_div]:[position:relative] [&_>_div]:[display:grid] [&_>_div]:[gap:3px] [&_>_div]:[text-align:center] [&_span]:[font-size:9px] [&_span]:[color:var(--palette-neutral-9da0a7)] [&_span]:[text-transform:uppercase] [&_strong]:[font-size:13px] [&_strong]:[color:var(--palette-neutral-e8e9eb)] [&.dashboard-donut]:[position:relative] [&.dashboard-donut]:[display:grid] [&.dashboard-donut]:[aspect-ratio:1] [&.dashboard-donut]:[width:min(100%,_132px)] [&.dashboard-donut]:[place-items:center] [&.dashboard-donut]:[justify-self:center] [&.dashboard-donut]:[border-radius:50%] [&::before]:[position:absolute] [&::before]:[inset:16px] [&::before]:[border-radius:50%] [&::before]:[content:''] [&::before]:[background:var(--palette-neutral-202224)]"
               role="img"
-              aria-label="Distribuição: PIX 54%, Cartão 28%, Dinheiro 12%, Fiado 6%"
+              aria-label="Distribuição das formas de pagamento usadas hoje"
               style={{
-                background:
-                  "conic-gradient(var(--palette-green-06c995) 0 54%, var(--palette-blue-3985f4) 54% 82%, var(--palette-orange-f5a20b) 82% 94%, var(--palette-red-ff3158) 94% 100%)",
+                background: paymentGradient.length
+                  ? `conic-gradient(${paymentGradient.join(", ")})`
+                  : "var(--palette-neutral-343639)",
               }}
             >
               <div>
-                <span>Total</span>
-                <strong>R$ 1.240</strong>
+                <span>Pedidos</span>
+                <strong>{stats?.paymentOrdersCount ?? 0}</strong>
               </div>
             </div>
-            <ul className="dashboard-payment-list [&_li]:[display:flex] [&_li]:[align-items:center] [&_li]:[justify-content:space-between] [&_li]:[gap:7px] [&_li]:[font-size:10px] [&_li]:[color:var(--palette-neutral-b9bbc1)] [&_li_strong]:[font-size:10px] [&_li_strong]:[white-space:nowrap] [&_li_strong]:[color:var(--palette-neutral-d4d5d9)] [&_li:last-child_strong]:[color:var(--palette-red-ff8879)] [&.dashboard-payment-list]:[margin:0] [&.dashboard-payment-list]:[display:grid] [&.dashboard-payment-list]:[width:100%] [&.dashboard-payment-list]:[gap:8px] [&.dashboard-payment-list]:[padding:0] [&.dashboard-payment-list]:[list-style:none]">
-              {payments.map((payment) => (
+            <ul className="dashboard-payment-list [&_li]:[display:flex] [&_li]:[align-items:center] [&_li]:[justify-content:space-between] [&_li]:[gap:7px] [&_li]:[font-size:10px] [&_li]:[color:var(--palette-neutral-b9bbc1)] [&_li_strong]:[font-size:10px] [&_li_strong]:[white-space:nowrap] [&_li_strong]:[color:var(--palette-neutral-d4d5d9)] [&.dashboard-payment-list]:[margin:0] [&.dashboard-payment-list]:[display:grid] [&.dashboard-payment-list]:[width:100%] [&.dashboard-payment-list]:[gap:8px] [&.dashboard-payment-list]:[padding:0] [&.dashboard-payment-list]:[list-style:none]">
+              {(stats?.payments ?? []).map((payment) => (
                 <li key={payment.name}>
                   <span className="dashboard-payment-name [&_i]:[height:6px] [&_i]:[width:6px] [&_i]:[flex:0_0_6px] [&_i]:[border-radius:50%] [&_small]:[font-size:9px] [&_small]:[color:var(--palette-neutral-888c94)] [&.dashboard-payment-name]:[display:flex] [&.dashboard-payment-name]:[align-items:center] [&.dashboard-payment-name]:[gap:5px] [&.dashboard-payment-name]:[white-space:nowrap]">
-                    <i style={{ backgroundColor: payment.color }} />
-                    {payment.name} <small>({payment.share}%)</small>
+                    <i
+                      style={{
+                        backgroundColor:
+                          PAYMENT_COLORS[payment.name] ??
+                          "var(--palette-neutral-71757c)",
+                      }}
+                    />
+                    {payment.name}{" "}
+                    <small>({payment.share}%)</small>
                   </span>
-                  <strong>{payment.amount}</strong>
+                  <strong
+                    className={
+                      payment.name === "Fiado"
+                        ? "[color:var(--palette-red-ff8879)]"
+                        : undefined
+                    }
+                  >
+                    {payment.count} pedidos
+                  </strong>
                 </li>
               ))}
+              {stats?.payments.length === 0 && (
+                <li>Nenhum pagamento registrado hoje.</li>
+              )}
             </ul>
           </div>
         </article>
@@ -301,19 +335,21 @@ export function DashboardPage() {
           <header className="dashboard-panel__header [&_h2]:[margin:0] [&_h2]:[font-size:10px] [&_h2]:[line-height:1.35] [&_h2]:[font-weight:700] [&_h2]:[color:var(--palette-neutral-e2e3e6)] [&_p]:[margin:2px_0_0] [&_p]:[font-size:9px] [&_p]:[color:var(--palette-neutral-9699a1)] [&.dashboard-panel\_\_header]:[display:flex] [&.dashboard-panel\_\_header]:[align-items:flex-start] [&.dashboard-panel\_\_header]:[justify-content:space-between] [&.dashboard-panel\_\_header]:[gap:10px] [.dashboard-payment-panel_&_h2]:[font-size:11px] [.dashboard-payment-panel_&_p]:[font-size:10px]">
             <div>
               <h2>Pratos Mais Pedidos Hoje</h2>
-              <p>Ranking de saída da cozinha e receita gerada</p>
+              <p>Ranking dos pratos vendidos hoje</p>
             </div>
             <strong className="dashboard-total-portions [&.dashboard-total-portions]:[padding-top:1px] [&.dashboard-total-portions]:[font-size:8px] [&.dashboard-total-portions]:[font-weight:500] [&.dashboard-total-portions]:[white-space:nowrap] [&.dashboard-total-portions]:[color:var(--palette-neutral-aeb1b8)]">
-              Total: 34 porções
+              Total: {stats?.totalPortions ?? 0} porções
             </strong>
           </header>
           <ol className="dashboard-dishes-list [&_li]:[min-width:0] [&.dashboard-dishes-list]:[margin:7px_0_0] [&.dashboard-dishes-list]:[display:grid] [&.dashboard-dishes-list]:[min-height:0] [&.dashboard-dishes-list]:[gap:5px] [&.dashboard-dishes-list]:[padding:0] [&.dashboard-dishes-list]:[list-style:none]">
-            {popularDishes.map((dish, index) => (
+            {(stats?.dishes ?? []).map((dish, index) => (
               <li key={dish.name}>
-                <div className="dashboard-dish-row [&_strong]:[min-width:54px] [&_strong]:[text-align:right] [&_strong]:[font-size:9px] [&_strong]:[white-space:nowrap] [&_strong]:[color:var(--palette-neutral-dfe0e3)] [&.dashboard-dish-row]:[display:grid] [&.dashboard-dish-row]:[grid-template-columns:15px_minmax(0,_1fr)_auto_auto] [&.dashboard-dish-row]:[align-items:center] [&.dashboard-dish-row]:[gap:5px] [&.dashboard-dish-row]:[font-size:9px] [&.dashboard-dish-row]:[line-height:1.2] [&.dashboard-dish-row]:[color:var(--palette-neutral-d5d6da)]">
+                <div className="dashboard-dish-row [&.dashboard-dish-row]:[display:grid] [&.dashboard-dish-row]:[grid-template-columns:15px_minmax(0,_1fr)_auto] [&.dashboard-dish-row]:[align-items:center] [&.dashboard-dish-row]:[gap:5px] [&.dashboard-dish-row]:[font-size:9px] [&.dashboard-dish-row]:[line-height:1.2] [&.dashboard-dish-row]:[color:var(--palette-neutral-d5d6da)]">
                   <span
                     className="dashboard-dish-rank [&.dashboard-dish-rank]:[display:grid] [&.dashboard-dish-rank]:[height:13px] [&.dashboard-dish-rank]:[width:13px] [&.dashboard-dish-rank]:[place-items:center] [&.dashboard-dish-rank]:[border-radius:2px] [&.dashboard-dish-rank]:[font-size:8px] [&.dashboard-dish-rank]:[font-weight:700] [&.dashboard-dish-rank]:[background:var(--palette-neutral-303236)]"
-                    style={{ color: dish.color }}
+                    style={{
+                      color: DISH_COLORS[index] ?? "var(--palette-neutral-71757c)",
+                    }}
                   >
                     {index + 1}
                   </span>
@@ -323,18 +359,23 @@ export function DashboardPage() {
                   <span className="dashboard-dish-count [&.dashboard-dish-count]:[white-space:nowrap] [&.dashboard-dish-count]:[color:var(--palette-neutral-a4a7ae)]">
                     {dish.count} vendidos ({dish.share}%)
                   </span>
-                  <strong>{dish.amount}</strong>
                 </div>
                 <div className="dashboard-dish-track [&_span]:[display:block] [&_span]:[height:100%] [&_span]:[border-radius:inherit] [&.dashboard-dish-track]:[margin:3px_0_0_20px] [&.dashboard-dish-track]:[height:4px] [&.dashboard-dish-track]:[overflow:hidden] [&.dashboard-dish-track]:[border-radius:4px] [&.dashboard-dish-track]:[background:var(--palette-neutral-343639)]">
                   <span
                     style={{
                       width: `${dish.share}%`,
-                      backgroundColor: dish.color,
+                      backgroundColor:
+                        DISH_COLORS[index] ?? "var(--palette-neutral-71757c)",
                     }}
                   />
                 </div>
               </li>
             ))}
+            {stats?.dishes.length === 0 && (
+              <li className="dashboard-dish-count">
+                Nenhum prato vendido hoje.
+              </li>
+            )}
           </ol>
         </article>
 
@@ -346,27 +387,20 @@ export function DashboardPage() {
             </div>
           </header>
           <div className="dashboard-operation-stats [&.dashboard-operation-stats]:[margin-top:7px] [&.dashboard-operation-stats]:[display:grid] [&.dashboard-operation-stats]:[min-height:0] [&.dashboard-operation-stats]:[flex:1] [&.dashboard-operation-stats]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.dashboard-operation-stats]:[align-items:end] [&.dashboard-operation-stats]:[gap:7px]">
-            <article className="dashboard-operation-stat dashboard-operation-stat--preparing [&_>_span:last-child]:[overflow:hidden] [&_>_span:last-child]:[font-size:8px] [&_>_span:last-child]:[text-overflow:ellipsis] [&_>_span:last-child]:[white-space:nowrap] [&_>_span:last-child]:[color:var(--palette-neutral-c2c4c9)] [&_strong]:[font-size:17px] [&_strong]:[line-height:1] [&_strong]:[color:var(--palette-neutral-e3e4e6)] [&.dashboard-operation-stat]:[display:grid] [&.dashboard-operation-stat]:[height:72px] [&.dashboard-operation-stat]:[min-width:0] [&.dashboard-operation-stat]:[align-content:end] [&.dashboard-operation-stat]:[gap:3px] [&.dashboard-operation-stat]:[border-radius:5px] [&.dashboard-operation-stat]:[padding:7px_8px] [&.dashboard-operation-stat]:[background:var(--palette-neutral-242629)] [&.dashboard-operation-stat]:[border-bottom:2px_solid] [&.dashboard-operation-stat--preparing]:[border-color:var(--palette-red-ff526d)]">
-              <span className="dashboard-operation-stat__icon [&.dashboard-operation-stat\_\_icon]:[justify-self:end] [&.dashboard-operation-stat\_\_icon]:[font-size:13px] [&.dashboard-operation-stat\_\_icon]:[line-height:1] [&.dashboard-operation-stat\_\_icon]:[font-weight:700] [.dashboard-operation-stat--completed_&]:[color:var(--palette-green-35c995)] [.dashboard-operation-stat--delivery_&]:[color:var(--palette-blue-87a9ff)] [.dashboard-operation-stat--preparing_&]:[color:var(--palette-red-ff526d)]">
-                ♨
-              </span>
-              <strong>03</strong>
-              <span>Em Preparo</span>
-            </article>
-            <article className="dashboard-operation-stat dashboard-operation-stat--delivery [&_>_span:last-child]:[overflow:hidden] [&_>_span:last-child]:[font-size:8px] [&_>_span:last-child]:[text-overflow:ellipsis] [&_>_span:last-child]:[white-space:nowrap] [&_>_span:last-child]:[color:var(--palette-neutral-c2c4c9)] [&_strong]:[font-size:17px] [&_strong]:[line-height:1] [&_strong]:[color:var(--palette-neutral-e3e4e6)] [&.dashboard-operation-stat]:[display:grid] [&.dashboard-operation-stat]:[height:72px] [&.dashboard-operation-stat]:[min-width:0] [&.dashboard-operation-stat]:[align-content:end] [&.dashboard-operation-stat]:[gap:3px] [&.dashboard-operation-stat]:[border-radius:5px] [&.dashboard-operation-stat]:[padding:7px_8px] [&.dashboard-operation-stat]:[background:var(--palette-neutral-242629)] [&.dashboard-operation-stat]:[border-bottom:2px_solid] [&.dashboard-operation-stat--delivery]:[border-color:var(--palette-blue-87a9ff)]">
-              <span className="dashboard-operation-stat__icon [&.dashboard-operation-stat\_\_icon]:[justify-self:end] [&.dashboard-operation-stat\_\_icon]:[font-size:13px] [&.dashboard-operation-stat\_\_icon]:[line-height:1] [&.dashboard-operation-stat\_\_icon]:[font-weight:700] [.dashboard-operation-stat--completed_&]:[color:var(--palette-green-35c995)] [.dashboard-operation-stat--delivery_&]:[color:var(--palette-blue-87a9ff)] [.dashboard-operation-stat--preparing_&]:[color:var(--palette-red-ff526d)]">
-                ⌁
-              </span>
-              <strong>02</strong>
-              <span>Em Rota</span>
-            </article>
-            <article className="dashboard-operation-stat dashboard-operation-stat--completed [&_>_span:last-child]:[overflow:hidden] [&_>_span:last-child]:[font-size:8px] [&_>_span:last-child]:[text-overflow:ellipsis] [&_>_span:last-child]:[white-space:nowrap] [&_>_span:last-child]:[color:var(--palette-neutral-c2c4c9)] [&_strong]:[font-size:17px] [&_strong]:[line-height:1] [&_strong]:[color:var(--palette-neutral-e3e4e6)] [&.dashboard-operation-stat]:[display:grid] [&.dashboard-operation-stat]:[height:72px] [&.dashboard-operation-stat]:[min-width:0] [&.dashboard-operation-stat]:[align-content:end] [&.dashboard-operation-stat]:[gap:3px] [&.dashboard-operation-stat]:[border-radius:5px] [&.dashboard-operation-stat]:[padding:7px_8px] [&.dashboard-operation-stat]:[background:var(--palette-neutral-242629)] [&.dashboard-operation-stat]:[border-bottom:2px_solid] [&.dashboard-operation-stat--completed]:[border-color:var(--palette-green-35c995)]">
-              <span className="dashboard-operation-stat__icon [&.dashboard-operation-stat\_\_icon]:[justify-self:end] [&.dashboard-operation-stat\_\_icon]:[font-size:13px] [&.dashboard-operation-stat\_\_icon]:[line-height:1] [&.dashboard-operation-stat\_\_icon]:[font-weight:700] [.dashboard-operation-stat--completed_&]:[color:var(--palette-green-35c995)] [.dashboard-operation-stat--delivery_&]:[color:var(--palette-blue-87a9ff)] [.dashboard-operation-stat--preparing_&]:[color:var(--palette-red-ff526d)]">
-                ✓
-              </span>
-              <strong>29</strong>
-              <span>Entregues</span>
-            </article>
+            {operationStatuses.map((status) => (
+              <article
+                className={`dashboard-operation-stat dashboard-operation-stat--${status.className} [&_>_span:last-child]:[overflow:hidden] [&_>_span:last-child]:[font-size:8px] [&_>_span:last-child]:[text-overflow:ellipsis] [&_>_span:last-child]:[white-space:nowrap] [&_>_span:last-child]:[color:var(--palette-neutral-c2c4c9)] [&_strong]:[font-size:17px] [&_strong]:[line-height:1] [&_strong]:[color:var(--palette-neutral-e3e4e6)] [&.dashboard-operation-stat]:[display:grid] [&.dashboard-operation-stat]:[height:72px] [&.dashboard-operation-stat]:[min-width:0] [&.dashboard-operation-stat]:[align-content:end] [&.dashboard-operation-stat]:[gap:3px] [&.dashboard-operation-stat]:[border-radius:5px] [&.dashboard-operation-stat]:[padding:7px_8px] [&.dashboard-operation-stat]:[background:var(--palette-neutral-242629)] [&.dashboard-operation-stat]:[border-bottom:2px_solid] [&.dashboard-operation-stat--preparing]:[border-color:var(--palette-red-ff526d)] [&.dashboard-operation-stat--delivery]:[border-color:var(--palette-blue-87a9ff)] [&.dashboard-operation-stat--completed]:[border-color:var(--palette-green-35c995)]`}
+                key={status.name}
+              >
+                <span className="dashboard-operation-stat__icon [&.dashboard-operation-stat\_\_icon]:[justify-self:end] [&.dashboard-operation-stat\_\_icon]:[font-size:13px] [&.dashboard-operation-stat\_\_icon]:[line-height:1] [&.dashboard-operation-stat\_\_icon]:[font-weight:700] [.dashboard-operation-stat--completed_&]:[color:var(--palette-green-35c995)] [.dashboard-operation-stat--delivery_&]:[color:var(--palette-blue-87a9ff)] [.dashboard-operation-stat--preparing_&]:[color:var(--palette-red-ff526d)]">
+                  {status.icon}
+                </span>
+                <strong>
+                  {String(stats?.statuses[status.name] ?? 0).padStart(2, "0")}
+                </strong>
+                <span>{status.label}</span>
+              </article>
+            ))}
           </div>
         </article>
       </section>

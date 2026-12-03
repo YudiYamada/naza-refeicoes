@@ -40,7 +40,10 @@ export function useDeleteClient() {
   return useMutation({
     mutationFn: (clientId: number) => deleteClient(clientId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: clientsQueryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: clientsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+      ]);
     },
   });
 }
@@ -63,7 +66,10 @@ export function useUpdateClientOrderPayment() {
     mutationFn: (input: UpdateClientOrderPaymentInput) =>
       updateClientOrderPayment(input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: clientsQueryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: clientsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ["orders"] }),
+      ]);
     },
   });
 }
