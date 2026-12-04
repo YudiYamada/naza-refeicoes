@@ -1,12 +1,14 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 
-export async function openWhatsAppOrderMessage(message: string): Promise<void> {
-  const kitchenNumber =
-    import.meta.env.VITE_KITCHEN_WHATSAPP_NUMBER?.replace(/\D/g, "");
+export async function openWhatsAppOrderMessage(
+  message: string,
+  phoneNumber: string,
+): Promise<void> {
+  const kitchenNumber = phoneNumber.replace(/\D/g, "");
 
-  if (!kitchenNumber) {
+  if (kitchenNumber.length < 10 || kitchenNumber.length > 15) {
     throw new Error(
-      "Configure VITE_KITCHEN_WHATSAPP_NUMBER no arquivo .env.local.",
+      "Configure um número de WhatsApp válido na aba Configurações antes de enviar para a cozinha.",
     );
   }
 

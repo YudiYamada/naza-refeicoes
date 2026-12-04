@@ -2,6 +2,7 @@
 
 @layer base {
   :root {
+    --app-font-scale: 1;
     --palette-amber-554729: #554729;
     --palette-amber-d3a225: #d3a225;
     --palette-amber-d3a82b: #d3a82b;
@@ -186,6 +187,7 @@
 
   body {
     @apply m-0 min-h-screen min-w-[320px] bg-[var(--palette-neutral-17181a)] font-sans [font-weight:400] text-[var(--palette-neutral-e8e9eb)] antialiased [font-optical-sizing:auto] [font-synthesis:none] [text-rendering:optimizeLegibility];
+    font-size: calc(16px * var(--app-font-scale));
   }
 
   #root {

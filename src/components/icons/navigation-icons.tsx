@@ -1,4 +1,8 @@
-export type NavigationIconName = "dashboard" | "orders" | "customers";
+export type NavigationIconName =
+  | "dashboard"
+  | "orders"
+  | "customers"
+  | "settings";
 
 export function ChefHatIcon() {
   return (
@@ -26,6 +30,15 @@ export function NavIcon({ name }: { name: NavigationIconName }) {
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="6" y="4" width="12" height="17" rx="2" />
         <path d="M9 4.5h6v3H9zM9 12h6M9 16h6" />
+      </svg>
+    );
+  }
+
+  if (name === "settings") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+        <path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
       </svg>
     );
   }

@@ -52,7 +52,7 @@ const tailwindUtilities: Record<string, string[]> = {
     "[&.payment-tag]:[align-items:center]",
     "[&.payment-tag]:[border-radius:2px]",
     "[&.payment-tag]:[padding:0_5px]",
-    "[&.payment-tag]:[font-size:8px]",
+    "[&.payment-tag]:[font-size:calc(8px_*_var(--app-font-scale))]",
     "[&.payment-tag]:[font-weight:700]",
     "[&.payment-tag]:[color:var(--palette-green-48c49d)]",
     "[&.payment-tag]:[background:var(--palette-green-164638)]",
