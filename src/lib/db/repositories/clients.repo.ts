@@ -61,6 +61,7 @@ const OrderRowSchema = z.object({
   status: z.string(),
   payment_status: z.enum(["credit", "paid"]),
   items_json: z.string(),
+  delivery_address: z.string(),
 });
 
 const OrderItemRowSchema = z.object({
@@ -134,30 +135,6 @@ async function ensureUniqueClientIdentity(
   }
 }
 
-async function withTransaction<T>(operation: () => Promise<T>): Promise<T> {
-  const db = await getDb();
-  await db.execute("BEGIN IMMEDIATE");
-
-  try {
-    const result = await operation();
-    await db.execute("COMMIT");
-    return result;
-  } catch (error) {
-    try {
-      await db.execute("ROLLBACK");
-    } catch (rollbackError) {
-      throw new Error(
-        "Não foi possível reverter a operação no banco de dados.",
-        {
-          cause: rollbackError,
-        },
-      );
-    }
-
-    throw error;
-  }
-}
-
 async function insertClientDetails(
   clientId: number,
   additionalPhones: string[],
@@ -166,21 +143,30 @@ async function insertClientDetails(
 ): Promise<void> {
   const db = await getDb();
 
-  for (const [position, phone] of additionalPhones.entries()) {
+  for (const [position, phone] of additionalPhones
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .entries()) {
     await db.execute(
       "INSERT INTO client_phones (client_id, phone, position) VALUES ($1, $2, $3)",
       [clientId, phone, position],
     );
   }
 
-  for (const [position, address] of additionalAddresses.entries()) {
+  for (const [position, address] of additionalAddresses
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .entries()) {
     await db.execute(
       "INSERT INTO client_addresses (client_id, address, position) VALUES ($1, $2, $3)",
       [clientId, address, position],
     );
   }
 
-  for (const [position, info] of locationInfo.entries()) {
+  for (const [position, info] of locationInfo
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .entries()) {
     await db.execute(
       "INSERT INTO client_location_info (client_id, info, position) VALUES ($1, $2, $3)",
       [clientId, info, position],
@@ -246,7 +232,8 @@ export async function listClients(): Promise<Client[]> {
       db.select<unknown[]>(`
           SELECT
             id, client_id, order_number, order_date, summary, payment_method,
-            total_cents, paid_cents, status, payment_status, items_json
+            total_cents, paid_cents, status, payment_status, items_json,
+            delivery_address
           FROM client_orders
           ORDER BY id DESC
         `),
@@ -265,9 +252,9 @@ export async function listClients(): Promise<Client[]> {
       const recentOrders = orders
         .filter((order) => order.client_id === client.id)
         .map((order) => {
-          const storedItems = z.array(z.string()).parse(
-            JSON.parse(order.items_json),
-          );
+          const storedItems = z
+            .array(z.string())
+            .parse(JSON.parse(order.items_json));
           const legacyItems = orderItems
             .filter((item) => item.order_id === order.id)
             .map((item) => item.item);
@@ -277,6 +264,7 @@ export async function listClients(): Promise<Client[]> {
             date: order.order_date,
             summary: order.summary,
             items: storedItems.length > 0 ? storedItems : legacyItems,
+            deliveryAddress: order.delivery_address || client.address,
             paymentMethod: order.payment_method,
             totalCents: order.total_cents,
             paidCents: order.paid_cents,
@@ -355,35 +343,28 @@ export async function updateClient(rawInput: UpdateClientInput): Promise<void> {
   try {
     const input = UpdateClientSchema.parse(rawInput);
     const db = await getDb();
-    await withTransaction(async () => {
-      await ensureUniqueClientIdentity(
-        db,
-        input.name,
-        input.phone,
-        input.id,
-      );
-      const result = await db.execute(
-        `UPDATE clients
-        SET name = $1, phone = $2, address = $3, updated_at = datetime('now')
-        WHERE id = $4`,
-        [input.name, input.phone, input.address, input.id],
-      );
-      if (result.rowsAffected === 0) {
-        throw new Error("O cliente não foi encontrado.");
-      }
+    await ensureUniqueClientIdentity(db, input.name, input.phone, input.id);
+    const result = await db.execute(
+      `UPDATE clients
+      SET name = $1, phone = $2, address = $3, updated_at = datetime('now')
+      WHERE id = $4`,
+      [input.name, input.phone, input.address, input.id],
+    );
+    if (result.rowsAffected === 0) {
+      throw new Error("O cliente não foi encontrado.");
+    }
 
-      await db.execute("DELETE FROM client_phones WHERE client_id = $1", [
-        input.id,
-      ]);
-      await db.execute("DELETE FROM client_addresses WHERE client_id = $1", [
-        input.id,
-      ]);
-      await insertClientDetails(
-        input.id,
-        input.additionalPhones ?? [],
-        input.additionalAddresses ?? [],
-      );
-    });
+    await db.execute("DELETE FROM client_phones WHERE client_id = $1", [
+      input.id,
+    ]);
+    await db.execute("DELETE FROM client_addresses WHERE client_id = $1", [
+      input.id,
+    ]);
+    await insertClientDetails(
+      input.id,
+      input.additionalPhones ?? [],
+      input.additionalAddresses ?? [],
+    );
   } catch (error) {
     throw getErrorMessage(error, "atualizar o cliente");
   }

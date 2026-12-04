@@ -72,6 +72,7 @@ async function runMigrations(db: Database): Promise<void> {
       payment_status TEXT NOT NULL CHECK (payment_status IN ('credit', 'paid')),
       items_json TEXT NOT NULL DEFAULT '[]',
       delivery_time TEXT NOT NULL DEFAULT '',
+      delivery_address TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
       completed_at TEXT,
       UNIQUE (client_id, order_number)
@@ -79,9 +80,7 @@ async function runMigrations(db: Database): Promise<void> {
   `);
   const orderColumns = new Set(
     (
-      await db.select<{ name: string }[]>(
-        "PRAGMA table_info(client_orders)",
-      )
+      await db.select<{ name: string }[]>("PRAGMA table_info(client_orders)")
     ).map((column) => column.name),
   );
 
@@ -95,6 +94,11 @@ async function runMigrations(db: Database): Promise<void> {
       "ALTER TABLE client_orders ADD COLUMN delivery_time TEXT NOT NULL DEFAULT ''",
     );
   }
+  if (!orderColumns.has("delivery_address")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN delivery_address TEXT NOT NULL DEFAULT ''",
+    );
+  }
   if (!orderColumns.has("notes")) {
     await db.execute(
       "ALTER TABLE client_orders ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
@@ -106,9 +110,7 @@ async function runMigrations(db: Database): Promise<void> {
     );
   }
   if (!orderColumns.has("completed_at")) {
-    await db.execute(
-      "ALTER TABLE client_orders ADD COLUMN completed_at TEXT",
-    );
+    await db.execute("ALTER TABLE client_orders ADD COLUMN completed_at TEXT");
   }
   await db.execute(`
     UPDATE client_orders

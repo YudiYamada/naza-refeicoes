@@ -21,6 +21,7 @@ import {
 } from "../../features/orders/schemas/order";
 import { useAppSettings } from "../../features/settings/hooks/use-settings";
 import { openWhatsAppOrderMessage } from "../../lib/tauri/whatsapp";
+import { getClientAddresses } from "../../lib/utils/address";
 import { formatCentsToBRL } from "../../lib/utils/currency";
 import { twClasses } from "../../lib/utils/tailwind-classes";
 
@@ -56,7 +57,7 @@ function buildKitchenOrderMessage({
   deliveryTime,
 }: {
   orderNumber: string;
-  client: Pick<Client, "name" | "phone" | "address">;
+  client: Pick<Client, "name" | "phone">;
   values: CreateOrderFormValues;
   items: string[];
   deliveryTime: string;
@@ -84,7 +85,7 @@ function buildKitchenOrderMessage({
     `PEDIDO #${orderNumber}`,
     `Cliente: ${client.name}`,
     `Telefone: ${client.phone}`,
-    `Endereço: ${client.address}`,
+    `Endereço: ${values.deliveryAddress}`,
     `Entrega até: ${deliveryTime}`,
     "",
     "Itens:",
@@ -329,6 +330,9 @@ function OrderModal({
     order && order.paidCents > 0 ? String(order.paidCents) : "",
   );
   const [clientSearch, setClientSearch] = useState(order?.customer ?? "");
+  const [addressPickerClient, setAddressPickerClient] = useState<Client | null>(
+    null,
+  );
   const [showUnregisteredClientAlert, setShowUnregisteredClientAlert] =
     useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -346,6 +350,7 @@ function OrderModal({
     resolver: zodResolver(CreateOrderFormSchema),
     defaultValues: {
       clientId: order ? String(order.clientId) : "",
+      deliveryAddress: order?.address ?? "",
       itemsText: order?.items.join("\n") ?? "",
       notes: order?.notes ?? "",
       deliveryTime: order?.deliveryTime ?? getDefaultDeliveryTime(),
@@ -358,14 +363,35 @@ function OrderModal({
       paidCents: order?.paidCents ?? 0,
     },
   });
+  const selectedClientId = useWatch({
+    control: form.control,
+    name: "clientId",
+  });
+  const deliveryAddress = useWatch({
+    control: form.control,
+    name: "deliveryAddress",
+  });
   const paymentCondition = useWatch({
     control: form.control,
     name: "paymentCondition",
   });
+  const selectedClient =
+    clients.find((client) => String(client.id) === selectedClientId) ?? null;
+  const selectedClientAddresses = selectedClient
+    ? getClientAddresses(selectedClient)
+    : [];
+  const pickerAddresses = addressPickerClient
+    ? getClientAddresses(addressPickerClient)
+    : [];
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (addressPickerClient) {
+          setAddressPickerClient(null);
+          return;
+        }
+
         if (showUnregisteredClientAlert) {
           setShowUnregisteredClientAlert(false);
           return;
@@ -383,12 +409,45 @@ function OrderModal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose, showUnregisteredClientAlert]);
+  }, [addressPickerClient, onClose, showUnregisteredClientAlert]);
 
   const currentTime = new Date().toLocaleTimeString("pt-BR", {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  const applyClientSelection = (client: Client) => {
+    const addresses = getClientAddresses(client);
+    form.setValue("clientId", String(client.id), {
+      shouldDirty: true,
+    });
+    form.clearErrors("clientId");
+
+    if (addresses.length <= 1) {
+      form.setValue("deliveryAddress", addresses[0] ?? "", {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      form.clearErrors("deliveryAddress");
+      setAddressPickerClient(null);
+      return;
+    }
+
+    form.setValue("deliveryAddress", "", {
+      shouldDirty: true,
+    });
+    form.clearErrors("deliveryAddress");
+    setAddressPickerClient(client);
+  };
+
+  const handleSelectDeliveryAddress = (address: string) => {
+    form.setValue("deliveryAddress", address, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    form.clearErrors("deliveryAddress");
+    setAddressPickerClient(null);
+  };
 
   const handleClientSearchChange = (value: string) => {
     setClientSearch(value);
@@ -397,10 +456,21 @@ function OrderModal({
       (client) =>
         normalizeClientSearch(client.name) === normalizeClientSearch(value),
     );
-    form.setValue("clientId", matchingClient ? String(matchingClient.id) : "", {
-      shouldDirty: true,
-    });
-    form.clearErrors("clientId");
+
+    if (!matchingClient) {
+      form.setValue("clientId", "", {
+        shouldDirty: true,
+      });
+      form.setValue("deliveryAddress", "", {
+        shouldDirty: true,
+      });
+      setAddressPickerClient(null);
+      return;
+    }
+
+    if (String(matchingClient.id) !== form.getValues("clientId")) {
+      applyClientSelection(matchingClient);
+    }
   };
 
   const handleClientSearchBlur = () => {
@@ -412,9 +482,9 @@ function OrderModal({
 
     if (matchingClient) {
       setClientSearch(matchingClient.name);
-      form.setValue("clientId", String(matchingClient.id), {
-        shouldDirty: true,
-      });
+      if (String(matchingClient.id) !== form.getValues("clientId")) {
+        applyClientSelection(matchingClient);
+      }
       setShowUnregisteredClientAlert(false);
       return;
     }
@@ -422,6 +492,8 @@ function OrderModal({
     if (clientSearch.trim()) {
       setClientSearch("");
       form.setValue("clientId", "", { shouldDirty: true });
+      form.setValue("deliveryAddress", "", { shouldDirty: true });
+      setAddressPickerClient(null);
       setShowUnregisteredClientAlert(true);
       form.setError("clientId", {
         type: "manual",
@@ -482,6 +554,7 @@ function OrderModal({
     const deliveryTime = values.deliveryTime || getDefaultDeliveryTime();
     const orderInput = {
       clientId: Number(values.clientId),
+      deliveryAddress: values.deliveryAddress,
       items,
       notes: values.notes,
       deliveryTime,
@@ -567,7 +640,7 @@ function OrderModal({
   };
 
   const mutationError = order
-    ? deleteOrderMutation.error ?? updateOrderMutation.error
+    ? (deleteOrderMutation.error ?? updateOrderMutation.error)
     : createOrderMutation.error;
   const isSaving = order
     ? updateOrderMutation.isPending
@@ -675,13 +748,20 @@ function OrderModal({
               onChange={(event) => handleClientSearchChange(event.target.value)}
             />
             <datalist id="client-search-options">
-              {clients.map((client) => (
-                <option
-                  key={client.id}
-                  value={client.name}
-                  label={client.address}
-                />
-              ))}
+              {clients.map((client) => {
+                const addresses = getClientAddresses(client);
+                return (
+                  <option
+                    key={client.id}
+                    value={client.name}
+                    label={
+                      addresses.length > 1
+                        ? `${client.address} (+${addresses.length - 1})`
+                        : client.address
+                    }
+                  />
+                );
+              })}
             </datalist>
             {form.formState.errors.clientId?.message && (
               <small role="alert">
@@ -698,6 +778,39 @@ function OrderModal({
                   Cadastre um cliente na página Clientes antes de criar pedidos.
                 </small>
               )}
+          </label>
+
+          <label className="form-field [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:calc(12px_*_var(--app-font-scale))] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:calc(12px_*_var(--app-font-scale))] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:calc(12px_*_var(--app-font-scale))] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:calc(9px_*_var(--app-font-scale))] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:calc(11px_*_var(--app-font-scale))] [.new-client-form_&_input]:[height:32px]">
+            <span className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:calc(9px_*_var(--app-font-scale))] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:calc(11px_*_var(--app-font-scale))] [.new-client-form_&]:[font-size:calc(9px_*_var(--app-font-scale))] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]">
+              <span>Endereço de Entrega</span>
+              {selectedClient && selectedClientAddresses.length > 1 && (
+                <button
+                  type="button"
+                  className="cursor-pointer border-0 bg-transparent p-0 text-[calc(9px_*_var(--app-font-scale))] font-semibold text-[var(--palette-red-ff526d)] hover:underline"
+                  onClick={() => setAddressPickerClient(selectedClient)}
+                >
+                  {deliveryAddress ? "Trocar endereço" : "Escolher endereço"}
+                </button>
+              )}
+            </span>
+            <input
+              {...form.register("deliveryAddress")}
+              type="text"
+              readOnly
+              className="cursor-default opacity-90"
+              placeholder={
+                selectedClient
+                  ? "Selecione um endereço de entrega"
+                  : "Preenchido automaticamente ao selecionar o cliente"
+              }
+              title="O endereço só pode ser alterado na aba Clientes."
+              aria-label="Endereço de Entrega"
+            />
+            {form.formState.errors.deliveryAddress?.message && (
+              <small role="alert">
+                {form.formState.errors.deliveryAddress.message}
+              </small>
+            )}
           </label>
 
           <label className="form-field [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:calc(12px_*_var(--app-font-scale))] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:calc(12px_*_var(--app-font-scale))] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:calc(12px_*_var(--app-font-scale))] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:calc(9px_*_var(--app-font-scale))] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:calc(11px_*_var(--app-font-scale))] [.new-client-form_&_input]:[height:32px]">
@@ -924,6 +1037,77 @@ function OrderModal({
           </footer>
         </form>
       </section>
+      {addressPickerClient && pickerAddresses.length > 1 && (
+        <div
+          className="modal-backdrop [&.modal-backdrop]:[position:fixed] [&.modal-backdrop]:[inset:0] [&.modal-backdrop]:[z-index:20] [&.modal-backdrop]:[display:grid] [&.modal-backdrop]:[place-items:center] [&.modal-backdrop]:[padding:20px] [&.modal-backdrop]:[backdrop-filter:blur(4px)] [&.modal-backdrop]:[background:var(--palette-rgb-0-0-0-alpha-76)] max-[680px]:[&.modal-backdrop]:[padding:12px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setAddressPickerClient(null);
+            }
+          }}
+        >
+          <section
+            className="client-alert-card [&.client-alert-card]:[width:min(100%,_420px)] [&.client-alert-card]:[border-radius:10px] [&.client-alert-card]:[padding:20px] [&.client-alert-card]:[color:var(--palette-neutral-d7d8db)] [&.client-alert-card]:[box-shadow:0_24px_80px_var(--palette-rgb-0-0-0-alpha-55)] [&.client-alert-card]:[background:var(--palette-neutral-1e1f22)] [&.client-alert-card]:[border:1px_solid_var(--palette-neutral-2c2d30)]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delivery-address-picker-title"
+            aria-describedby="delivery-address-picker-description"
+          >
+            <h2
+              id="delivery-address-picker-title"
+              className="[margin:0] [font-size:calc(14px_*_var(--app-font-scale))] [font-weight:700] [color:var(--palette-neutral-f0f0f2)]"
+            >
+              Qual endereço para entrega?
+            </h2>
+            <p
+              id="delivery-address-picker-description"
+              className="[margin:8px_0_14px] [font-size:calc(11px_*_var(--app-font-scale))] [line-height:1.5] [color:var(--palette-neutral-b7bac1)]"
+            >
+              O cliente <strong>{addressPickerClient.name}</strong> possui{" "}
+              {pickerAddresses.length} endereços cadastrados. Selecione onde o
+              pedido deve ser entregue:
+            </p>
+            <div className="grid gap-2">
+              {pickerAddresses.map((address, index) => {
+                const isSelected = deliveryAddress === address;
+                return (
+                  <button
+                    key={`${address}-${index}`}
+                    type="button"
+                    autoFocus={index === 0}
+                    onClick={() => handleSelectDeliveryAddress(address)}
+                    className={
+                      isSelected
+                        ? "grid w-full cursor-pointer gap-1 rounded-[7px] border border-[var(--palette-red-ff2851)] bg-[var(--palette-pink-3b2029)] px-3 py-2.5 text-left transition-colors"
+                        : "grid w-full cursor-pointer gap-1 rounded-[7px] border border-[var(--palette-neutral-303236)] bg-[var(--palette-neutral-191a1d)] px-3 py-2.5 text-left transition-colors hover:border-[var(--palette-red-ff526d)] hover:bg-[var(--palette-neutral-242629)]"
+                    }
+                  >
+                    <span className="text-[calc(9px_*_var(--app-font-scale))] font-bold tracking-[0.2px] text-[var(--palette-red-ff6a80)] uppercase">
+                      {index === 0
+                        ? "Endereço principal"
+                        : pickerAddresses.length > 2
+                          ? `Endereço adicional ${index}`
+                          : "Endereço adicional"}
+                    </span>
+                    <strong className="text-[calc(11px_*_var(--app-font-scale))] font-semibold text-[var(--palette-neutral-f0f0f2)]">
+                      {address}
+                    </strong>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                className="form-cancel [min-height:30px] [cursor:pointer] [border-radius:5px] [padding:0_12px] [font-size:calc(10px_*_var(--app-font-scale))] [font-weight:700] [color:var(--palette-neutral-a4a6ac)] [background:transparent] [border:0] [&:hover]:[color:white]"
+                type="button"
+                onClick={() => setAddressPickerClient(null)}
+              >
+                Cancelar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {showUnregisteredClientAlert && (
         <div
           className="modal-backdrop [&.modal-backdrop]:[position:fixed] [&.modal-backdrop]:[inset:0] [&.modal-backdrop]:[z-index:20] [&.modal-backdrop]:[display:grid] [&.modal-backdrop]:[place-items:center] [&.modal-backdrop]:[padding:20px] [&.modal-backdrop]:[backdrop-filter:blur(4px)] [&.modal-backdrop]:[background:var(--palette-rgb-0-0-0-alpha-76)] max-[680px]:[&.modal-backdrop]:[padding:12px]"

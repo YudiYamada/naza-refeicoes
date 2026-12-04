@@ -28,10 +28,8 @@ export const NewClientSchema = z.object({
   additionalAddresses: z.array(z.string().trim().max(250)).optional(),
 });
 
-export const NewClientFormSchema = z
+const AddressFieldsSchema = z
   .object({
-    name: NewClientSchema.shape.name,
-    phone: NewClientSchema.shape.phone,
     street: z
       .string()
       .trim()
@@ -50,8 +48,6 @@ export const NewClientFormSchema = z
       .string()
       .trim()
       .max(250, "O complemento deve ter no máximo 250 caracteres"),
-    additionalPhones: NewClientSchema.shape.additionalPhones,
-    additionalAddresses: NewClientSchema.shape.additionalAddresses,
   })
   .superRefine((values, context) => {
     if (formatClientAddress(values).length > 250) {
@@ -62,6 +58,19 @@ export const NewClientFormSchema = z
       });
     }
   });
+
+const AdditionalAddressFieldsSchema = AddressFieldsSchema.and(
+  z.object({
+    originalAddress: z.string().optional(),
+  }),
+);
+
+export const NewClientFormSchema = AddressFieldsSchema.extend({
+  name: NewClientSchema.shape.name,
+  phone: NewClientSchema.shape.phone,
+  additionalPhones: NewClientSchema.shape.additionalPhones,
+  additionalAddresses: z.array(AdditionalAddressFieldsSchema).optional(),
+});
 
 export const UpdateClientSchema = NewClientSchema.extend({
   id: z.number().int().positive(),
@@ -78,6 +87,7 @@ export const ClientOrderSchema = z.object({
   date: z.string().min(1),
   summary: z.string().min(1),
   items: z.array(z.string()),
+  deliveryAddress: z.string().optional(),
   paymentMethod: z.string().min(1),
   totalCents: z.number().int().nonnegative(),
   paidCents: z.number().int().nonnegative(),

@@ -17,9 +17,7 @@ export function formatClientAddress({
 
   return `${street.trim()}, ${formattedNumber}${
     formattedNeighborhood ? ` - ${formattedNeighborhood}` : ""
-  }${
-    formattedComplement ? `. ${formattedComplement}` : ""
-  }`;
+  }${formattedComplement ? `. ${formattedComplement}` : ""}`;
 }
 
 export function parseClientAddress(address: string): ClientAddressParts {
@@ -42,4 +40,30 @@ export function parseClientAddress(address: string): ClientAddressParts {
     neighborhood: match[3].trim(),
     complement: match[4]?.trim() ?? "",
   };
+}
+
+export function getClientAddresses({
+  address,
+  additionalAddresses = [],
+}: {
+  address: string;
+  additionalAddresses?: string[];
+}): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const candidate of [address, ...additionalAddresses]) {
+    const trimmed = candidate.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    const key = trimmed.toLocaleLowerCase("pt-BR");
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(trimmed);
+    }
+  }
+
+  return result;
 }

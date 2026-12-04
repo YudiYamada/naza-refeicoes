@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-export const OrderStatusSchema = z.enum([
-  "preparing",
-  "delivery",
-  "completed",
-]);
+export const OrderStatusSchema = z.enum(["preparing", "delivery", "completed"]);
 
 export const OrderPaymentMethodSchema = z.enum([
   "Pix",
@@ -13,11 +9,7 @@ export const OrderPaymentMethodSchema = z.enum([
   "Fiado",
 ]);
 
-export const OrderPaymentConditionSchema = z.enum([
-  "full",
-  "fiado",
-  "other",
-]);
+export const OrderPaymentConditionSchema = z.enum(["full", "fiado", "other"]);
 
 const CentsSchema = z
   .number()
@@ -28,6 +20,11 @@ const CentsSchema = z
 export const CreateOrderFormSchema = z
   .object({
     clientId: z.string().min(1, "Selecione um cliente"),
+    deliveryAddress: z
+      .string()
+      .trim()
+      .min(1, "Selecione o endereço de entrega")
+      .max(250, "O endereço deve ter no máximo 250 caracteres"),
     itemsText: z
       .string()
       .trim()
@@ -39,10 +36,7 @@ export const CreateOrderFormSchema = z
       .max(500, "A observação deve ter no máximo 500 caracteres"),
     deliveryTime: z
       .string()
-      .regex(
-        /^(?:([01]\d|2[0-3]):[0-5]\d)?$/,
-        "Informe um horário válido",
-      ),
+      .regex(/^(?:([01]\d|2[0-3]):[0-5]\d)?$/, "Informe um horário válido"),
     totalCents: z
       .number()
       .int()
@@ -73,6 +67,11 @@ export const CreateOrderFormSchema = z
 export const CreateOrderInputSchema = z
   .object({
     clientId: z.number().int().positive(),
+    deliveryAddress: z
+      .string()
+      .trim()
+      .min(1, "Selecione o endereço de entrega")
+      .max(250),
     items: z.array(z.string().trim().min(1)).min(1),
     notes: z.string().trim().max(500),
     deliveryTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),

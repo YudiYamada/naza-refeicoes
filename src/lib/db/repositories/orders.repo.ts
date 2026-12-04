@@ -109,7 +109,10 @@ export function getCurrentOrderDateKey(): string {
 
 export async function listOrdersForDate(dateKey: string): Promise<Order[]> {
   try {
-    const parsedDateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(dateKey);
+    const parsedDateKey = z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .parse(dateKey);
     const db = await getDb();
     const [orderRows, legacyItemRows] = await Promise.all([
       db.select<unknown[]>(
@@ -129,7 +132,10 @@ export async function listOrdersForDate(dateKey: string): Promise<Order[]> {
           client_orders.notes,
           client_orders.completed_at,
           clients.name AS customer,
-          clients.address
+          COALESCE(
+            NULLIF(client_orders.delivery_address, ''),
+            clients.address
+          ) AS address
         FROM client_orders
         INNER JOIN clients ON clients.id = client_orders.client_id
         WHERE date(client_orders.order_date, 'localtime') = $1
@@ -213,6 +219,7 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
         payment_status,
         items_json,
         delivery_time,
+        delivery_address,
         notes
       ) VALUES (
         $1,
@@ -224,7 +231,7 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
           FROM client_orders
           WHERE date(order_date, 'localtime') = $2
         )),
-        $3, $4, $5, $6, $7, 'preparing', $8, $9, $10, $11
+        $3, $4, $5, $6, $7, 'preparing', $8, $9, $10, $11, $12
       )`,
       [
         input.clientId,
@@ -237,20 +244,25 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
         input.paidCents < input.totalCents ? "credit" : "paid",
         JSON.stringify(input.items),
         input.deliveryTime,
+        input.deliveryAddress,
         input.notes,
       ],
     );
     const insertedId = InsertIdSchema.parse(result).lastInsertId;
-    const rows = z.array(OrderNumberRowSchema).parse(
-      await db.select<unknown[]>(
-        "SELECT order_number FROM client_orders WHERE id = $1",
-        [insertedId],
-      ),
-    );
+    const rows = z
+      .array(OrderNumberRowSchema)
+      .parse(
+        await db.select<unknown[]>(
+          "SELECT order_number FROM client_orders WHERE id = $1",
+          [insertedId],
+        ),
+      );
     const orderNumber = rows[0]?.order_number;
 
     if (!orderNumber) {
-      throw new Error("O pedido foi salvo, mas o número não pôde ser recuperado.");
+      throw new Error(
+        "O pedido foi salvo, mas o número não pôde ser recuperado.",
+      );
     }
 
     return orderNumber.split("-").at(-1) ?? orderNumber;
@@ -276,9 +288,10 @@ export async function updateOrder(rawInput: UpdateOrderInput): Promise<void> {
           payment_status = $6,
           items_json = $7,
           delivery_time = $8,
-          notes = $9
-      WHERE id = $10
-        AND date(order_date, 'localtime') = $11`,
+          delivery_address = $9,
+          notes = $10
+      WHERE id = $11
+        AND date(order_date, 'localtime') = $12`,
       [
         input.clientId,
         summary,
@@ -288,6 +301,7 @@ export async function updateOrder(rawInput: UpdateOrderInput): Promise<void> {
         input.paidCents < input.totalCents ? "credit" : "paid",
         JSON.stringify(input.items),
         input.deliveryTime,
+        input.deliveryAddress,
         input.notes,
         input.id,
         input.dateKey,

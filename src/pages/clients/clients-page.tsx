@@ -1,7 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import {
+  type FieldErrors,
+  useFieldArray,
+  useForm,
+  type UseFormRegister,
+  useWatch,
+} from "react-hook-form";
 
 import { ErrorMessage } from "../../components/error-message";
 import { NavIcon } from "../../components/icons/navigation-icons";
@@ -304,8 +310,28 @@ export function ClientsPage() {
                           </span>
                         </div>
                       </td>
-                      <td>{client.phone}</td>
-                      <td>{client.address}</td>
+                      <td>
+                        <span>{client.phone}</span>
+                        {client.additionalPhones.length > 0 && (
+                          <span
+                            className="ml-1.5 rounded bg-[var(--palette-neutral-282a2e)] px-1.5 py-0.5 text-[calc(8px_*_var(--app-font-scale))] font-semibold text-[var(--palette-neutral-9da1a9)]"
+                            title={`${client.additionalPhones.length} telefone(s) adicional(is)`}
+                          >
+                            +{client.additionalPhones.length}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <span>{client.address}</span>
+                        {client.additionalAddresses.length > 0 && (
+                          <span
+                            className="ml-1.5 rounded bg-[var(--palette-neutral-282a2e)] px-1.5 py-0.5 text-[calc(8px_*_var(--app-font-scale))] font-semibold text-[var(--palette-neutral-9da1a9)]"
+                            title={`${client.additionalAddresses.length} endereço(s) adicional(is)`}
+                          >
+                            +{client.additionalAddresses.length}
+                          </span>
+                        )}
+                      </td>
                       <td
                         className={
                           client.balanceCents > 0
@@ -519,6 +545,9 @@ function ClientDetailsModal({
   onViewOrders: () => void;
   onEdit: () => void;
 }) {
+  const additionalPhones = client.additionalPhones.filter(Boolean);
+  const additionalAddresses = client.additionalAddresses.filter(Boolean);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -613,12 +642,24 @@ function ClientDetailsModal({
               </span>{" "}
               Contato &amp; Comunicação
             </h3>
-            <div className="client-detail-contact [&_>_div]:[display:grid] [&_>_div]:[gap:3px] [&_small]:[font-size:calc(9px_*_var(--app-font-scale))] [&_small]:[color:var(--palette-neutral-969aa3)] [&_strong]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong]:[font-weight:600] [&_strong]:[color:var(--palette-neutral-e1e2e4)] [&.client-detail-contact]:[display:flex] [&.client-detail-contact]:[align-items:center] [&.client-detail-contact]:[justify-content:space-between] [&.client-detail-contact]:[gap:12px]">
-              <div>
-                <strong>{client.phone}</strong>
-                <small>Telefone Principal / Celular</small>
-                {client.additionalPhones?.map((phone) => (
-                  <small key={phone}>{phone}</small>
+            <div className="client-detail-contact [&_small]:[font-size:calc(9px_*_var(--app-font-scale))] [&_small]:[color:var(--palette-neutral-969aa3)] [&_strong]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong]:[font-weight:600] [&_strong]:[color:var(--palette-neutral-e1e2e4)] [&.client-detail-contact]:[display:flex] [&.client-detail-contact]:[align-items:flex-start] [&.client-detail-contact]:[justify-content:space-between] [&.client-detail-contact]:[gap:12px]">
+              <div className="min-w-0 flex-1">
+                <div className="grid gap-[3px]">
+                  <strong>{client.phone}</strong>
+                  <small>Telefone Principal / Celular</small>
+                </div>
+                {additionalPhones.map((phone, index) => (
+                  <div
+                    className="mt-[9px] grid gap-[3px] border-t border-[var(--palette-neutral-2c2e31)] pt-[8px]"
+                    key={`${phone}-${index}`}
+                  >
+                    <strong>{phone}</strong>
+                    <small>
+                      {additionalPhones.length > 1
+                        ? `Telefone adicional ${index + 1}`
+                        : "Telefone adicional"}
+                    </small>
+                  </div>
                 ))}
               </div>
               <button
@@ -635,23 +676,28 @@ function ClientDetailsModal({
               <span className="client-detail-icon [&.client-detail-icon]:[font-size:calc(12px_*_var(--app-font-scale))] [&.client-detail-icon]:[color:var(--palette-red-ff3158)]">
                 ◎
               </span>{" "}
-              Endereço Principal
+              {additionalAddresses.length > 0
+                ? "Endereços"
+                : "Endereço Principal"}
             </h3>
             <address>
               <strong>{client.address}</strong>
-              {(
-                client.locationInfo ?? ["Endereço cadastrado pelo cliente"]
-              ).map((line) => (
-                <small key={line}>{line}</small>
+              <small>Endereço principal</small>
+              {client.locationInfo.map((line, index) => (
+                <small key={`${line}-${index}`}>{line}</small>
               ))}
             </address>
-            {client.additionalAddresses?.map((address) => (
+            {additionalAddresses.map((address, index) => (
               <address
                 className="client-detail-extra-address [&.client-detail-extra-address]:[margin-top:9px] [&.client-detail-extra-address]:[padding-top:8px] [&.client-detail-extra-address]:[border-top:1px_solid_var(--palette-neutral-2c2e31)]"
-                key={address}
+                key={`${address}-${index}`}
               >
                 <strong>{address}</strong>
-                <small>Endereço adicional</small>
+                <small>
+                  {additionalAddresses.length > 1
+                    ? `Endereço adicional ${index + 1}`
+                    : "Endereço adicional"}
+                </small>
               </address>
             ))}
           </section>
@@ -818,7 +864,7 @@ function ClientOrdersModal({
                     </h3>
                     <address className="client-order-address [&_small]:[font-size:calc(9px_*_var(--app-font-scale))] [&_small]:[color:var(--palette-neutral-969aa3)] [&_strong]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong]:[color:var(--palette-neutral-e1e2e4)] [&.client-order-address]:[display:grid] [&.client-order-address]:[gap:4px] [&.client-order-address]:[font-style:normal]">
                       <strong>{client.name}</strong>
-                      <small>{client.address}</small>
+                      <small>{order.deliveryAddress || client.address}</small>
                     </address>
                   </section>
 
@@ -920,11 +966,7 @@ function ClientSuggestions({
   }
 
   return (
-    <div
-      className={CLIENT_SUGGESTIONS_CLASS}
-      role="status"
-      aria-live="polite"
-    >
+    <div className={CLIENT_SUGGESTIONS_CLASS} role="status" aria-live="polite">
       <p>{message}</p>
       <ul>
         {clients.map((client) => (
@@ -934,6 +976,99 @@ function ClientSuggestions({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function AddressFieldsGroup({
+  register,
+  prefix,
+  errors,
+}: {
+  register: UseFormRegister<NewClientFormValues>;
+  prefix?: `additionalAddresses.${number}`;
+  errors?: FieldErrors<{
+    street: string;
+    number: string;
+    neighborhood: string;
+    complement: string;
+  }>;
+}) {
+  const fieldPath = <
+    T extends "street" | "number" | "neighborhood" | "complement",
+  >(
+    field: T,
+  ) => (prefix ? (`${prefix}.${field}` as const) : field);
+  const numberRegistration = register(fieldPath("number"));
+
+  return (
+    <div className="[display:grid] [grid-template-columns:1fr_1fr_1fr] [gap:7px] max-[400px]:[grid-template-columns:1fr]">
+      <label
+        className={`${CLIENT_ADDRESS_FIELD_CLASS} [grid-column:span_2] max-[400px]:[grid-column:1_/_-1]`}
+      >
+        <span className={CLIENT_ADDRESS_LABEL_CLASS}>Logradouro</span>
+        <input
+          {...register(fieldPath("street"))}
+          type="text"
+          placeholder="Ex: Rua General Gurjão"
+          autoComplete="address-line1"
+        />
+        {errors?.street && (
+          <ErrorMessage
+            message={errors.street.message ?? "Informe o logradouro"}
+          />
+        )}
+      </label>
+      <label className={CLIENT_ADDRESS_FIELD_CLASS}>
+        <span className={CLIENT_ADDRESS_LABEL_CLASS}>Número</span>
+        <input
+          {...numberRegistration}
+          onChange={(event) => {
+            event.currentTarget.value = event.currentTarget.value
+              .replace(/\D/g, "")
+              .slice(0, 10);
+            void numberRegistration.onChange(event);
+          }}
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          maxLength={10}
+          placeholder="S/N"
+        />
+        {errors?.number && (
+          <ErrorMessage message={errors.number.message ?? "Número inválido"} />
+        )}
+      </label>
+      <label className={CLIENT_ADDRESS_FIELD_CLASS}>
+        <span className={CLIENT_ADDRESS_LABEL_CLASS}>Bairro</span>
+        <input
+          {...register(fieldPath("neighborhood"))}
+          type="text"
+          placeholder="Ex: Riozinho"
+          autoComplete="address-level3"
+        />
+        {errors?.neighborhood && (
+          <ErrorMessage
+            message={errors.neighborhood.message ?? "Informe o bairro"}
+          />
+        )}
+      </label>
+      <label
+        className={`${CLIENT_ADDRESS_FIELD_CLASS} [grid-column:span_2] max-[400px]:[grid-column:1_/_-1]`}
+      >
+        <span className={CLIENT_ADDRESS_LABEL_CLASS}>Complemento</span>
+        <input
+          {...register(fieldPath("complement"))}
+          type="text"
+          placeholder="Ex: Restaurante Naza Refeições"
+          autoComplete="address-line2"
+        />
+        {errors?.complement && (
+          <ErrorMessage
+            message={errors.complement.message ?? "Complemento inválido"}
+          />
+        )}
+      </label>
     </div>
   );
 }
@@ -962,9 +1097,6 @@ function NewClientModal({
   const [additionalPhoneCount, setAdditionalPhoneCount] = useState(
     client?.additionalPhones.length ?? 0,
   );
-  const [additionalAddressCount, setAdditionalAddressCount] = useState(
-    client?.additionalAddresses.length ?? 0,
-  );
   const addressParts = parseClientAddress(client?.address ?? "");
   const {
     register,
@@ -981,14 +1113,23 @@ function NewClientModal({
       ...addressParts,
       additionalPhones:
         client?.additionalPhones.map(formatBrazilianPhoneInput) ?? [],
-      additionalAddresses: client?.additionalAddresses ?? [],
+      additionalAddresses:
+        client?.additionalAddresses.map((address) => ({
+          ...parseClientAddress(address),
+          originalAddress: address,
+        })) ?? [],
     },
   });
+  const {
+    fields: additionalAddressFields,
+    append: appendAdditionalAddress,
+    remove: removeAdditionalAddress,
+  } = useFieldArray({
+    control,
+    name: "additionalAddresses",
+  });
   const primaryPhoneRegistration = register("phone");
-  const numberRegistration = register("number");
-  const nameQuery = normalizeClientName(
-    useWatch({ control, name: "name" }),
-  );
+  const nameQuery = normalizeClientName(useWatch({ control, name: "name" }));
   const phoneQuery = normalizePhoneForComparison(
     useWatch({ control, name: "phone" }),
   );
@@ -1062,8 +1203,28 @@ function NewClientModal({
         client && !addressWasChanged
           ? client.address
           : formatClientAddress({ street, number, neighborhood, complement }),
-      additionalPhones: values.additionalPhones?.filter(Boolean),
-      additionalAddresses: values.additionalAddresses?.filter(Boolean),
+      additionalPhones: values.additionalPhones
+        ?.slice(0, additionalPhoneCount)
+        .map((phone) => phone.trim())
+        .filter(Boolean),
+      additionalAddresses: values.additionalAddresses
+        ?.map((entry) => {
+          if (entry.originalAddress) {
+            const parsedOriginal = parseClientAddress(entry.originalAddress);
+            const isUnchanged =
+              entry.street.trim() === parsedOriginal.street &&
+              entry.number.trim() === parsedOriginal.number &&
+              entry.neighborhood.trim() === parsedOriginal.neighborhood &&
+              entry.complement.trim() === parsedOriginal.complement;
+
+            if (isUnchanged) {
+              return entry.originalAddress;
+            }
+          }
+
+          return formatClientAddress(entry);
+        })
+        .filter(Boolean),
     });
   };
 
@@ -1077,16 +1238,6 @@ function NewClientModal({
     setAdditionalPhoneCount((count) => Math.max(count - 1, 0));
   };
 
-  const removeAdditionalAddress = (index: number) => {
-    const additionalAddresses = getValues("additionalAddresses") ?? [];
-    setValue(
-      "additionalAddresses",
-      additionalAddresses.filter((_, currentIndex) => currentIndex !== index),
-      { shouldDirty: true },
-    );
-    setAdditionalAddressCount((count) => Math.max(count - 1, 0));
-  };
-
   return (
     <div
       className="modal-backdrop [&.modal-backdrop]:[position:fixed] [&.modal-backdrop]:[inset:0] [&.modal-backdrop]:[z-index:10] [&.modal-backdrop]:[display:grid] [&.modal-backdrop]:[place-items:center] [&.modal-backdrop]:[padding:20px] [&.modal-backdrop]:[backdrop-filter:blur(4px)] [&.modal-backdrop]:[background:var(--palette-rgb-0-0-0-alpha-76)] max-[680px]:[&.modal-backdrop]:[padding:12px]"
@@ -1095,7 +1246,7 @@ function NewClientModal({
       }}
     >
       <section
-        className="new-order-modal new-client-modal [&.new-client-modal]:[width:min(100%,_400px)] [&.new-order-modal]:[width:min(100%,_380px)] [&.new-order-modal]:[overflow:hidden] [&.new-order-modal]:[border-radius:12px] [&.new-order-modal]:[color:var(--palette-neutral-d7d8db)] [&.new-order-modal]:[box-shadow:0_24px_80px_var(--palette-rgb-0-0-0-alpha-55)] [&.new-order-modal]:[background:var(--palette-neutral-1e1f22)] [&.new-order-modal]:[border:1px_solid_var(--palette-neutral-2c2d30)] min-[2000px]:[&.new-order-modal]:[width:min(100%,_430px)]"
+        className="new-order-modal new-client-modal [&.new-client-modal]:[max-height:calc(100vh_-_24px)] [&.new-client-modal]:[width:min(100%,_380px)] [&.new-client-modal]:[overflow-y:auto] [&.new-order-modal]:[border-radius:12px] [&.new-order-modal]:[color:var(--palette-neutral-d7d8db)] [&.new-order-modal]:[box-shadow:0_24px_80px_var(--palette-rgb-0-0-0-alpha-55)] [&.new-order-modal]:[background:var(--palette-neutral-1e1f22)] [&.new-order-modal]:[border:1px_solid_var(--palette-neutral-2c2d30)] min-[2000px]:[&.new-order-modal]:[width:min(100%,_430px)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-client-title"
@@ -1191,30 +1342,34 @@ function NewClientModal({
               const phoneRegistration = register(`additionalPhones.${index}`);
 
               return (
-                <div
-                  className="[display:flex] [align-items:center] [gap:6px]"
-                  key={index}
-                >
-                  <input
-                    className="[min-width:0] [flex:1]"
-                    {...phoneRegistration}
-                    onChange={(event) => {
-                      event.currentTarget.value = formatBrazilianPhoneInput(
-                        event.currentTarget.value,
-                      );
-                      void phoneRegistration.onChange(event);
-                    }}
-                    type="tel"
-                    placeholder="Telefone adicional"
-                    aria-label={`Telefone adicional ${index + 1}`}
-                  />
-                  <button
-                    className="additional-field-remove [&.additional-field-remove]:[min-height:24px] [&.additional-field-remove]:[cursor:pointer] [&.additional-field-remove]:[border-radius:5px] [&.additional-field-remove]:[padding:0_8px] [&.additional-field-remove]:[font-size:calc(8px_*_var(--app-font-scale))] [&.additional-field-remove]:[font-weight:600] [&.additional-field-remove]:[color:var(--palette-red-ff5260)] [&.additional-field-remove]:[background:var(--palette-pink-3b2029)] [&.additional-field-remove]:[border:1px_solid_var(--palette-red-59303a)]"
-                    type="button"
-                    onClick={() => removeAdditionalPhone(index)}
-                  >
-                    Remover
-                  </button>
+                <div className="grid gap-1" key={index}>
+                  <div className="[display:flex] [align-items:center] [gap:6px]">
+                    <input
+                      className="[min-width:0] [flex:1]"
+                      {...phoneRegistration}
+                      onChange={(event) => {
+                        event.currentTarget.value = formatBrazilianPhoneInput(
+                          event.currentTarget.value,
+                        );
+                        void phoneRegistration.onChange(event);
+                      }}
+                      type="tel"
+                      placeholder="Telefone adicional"
+                      aria-label={`Telefone adicional ${index + 1}`}
+                    />
+                    <button
+                      className="additional-field-remove [&.additional-field-remove]:[min-height:24px] [&.additional-field-remove]:[cursor:pointer] [&.additional-field-remove]:[border-radius:5px] [&.additional-field-remove]:[padding:0_8px] [&.additional-field-remove]:[font-size:calc(8px_*_var(--app-font-scale))] [&.additional-field-remove]:[font-weight:600] [&.additional-field-remove]:[color:var(--palette-red-ff5260)] [&.additional-field-remove]:[background:var(--palette-pink-3b2029)] [&.additional-field-remove]:[border:1px_solid_var(--palette-red-59303a)]"
+                      type="button"
+                      onClick={() => removeAdditionalPhone(index)}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  {errors.additionalPhones?.[index]?.message && (
+                    <ErrorMessage
+                      message={errors.additionalPhones[index].message}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -1228,107 +1383,43 @@ function NewClientModal({
           </div>
 
           <div className="client-address-group [&.client-address-group]:[display:grid] [&.client-address-group]:[gap:5px] [&.client-address-group]:[border-radius:0] [&.client-address-group]:[padding:0] [&.client-address-group]:[background:transparent] [&.client-address-group]:[border:0]">
-            <div className="[display:grid] [grid-template-columns:1fr_1fr_1fr] [gap:7px] max-[400px]:[grid-template-columns:1fr]">
-              <label
-                className={`${CLIENT_ADDRESS_FIELD_CLASS} [grid-column:span_2] max-[400px]:[grid-column:1_/_-1]`}
-              >
-                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Logradouro</span>
-                <input
-                  {...register("street")}
-                  type="text"
-                  placeholder="Ex: Rua General Gurjão"
-                  autoComplete="address-line1"
-                />
-                {errors.street && (
-                  <ErrorMessage
-                    message={errors.street.message ?? "Informe o logradouro"}
-                  />
-                )}
-              </label>
-              <label className={CLIENT_ADDRESS_FIELD_CLASS}>
-                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Número</span>
-                <input
-                  {...numberRegistration}
-                  onChange={(event) => {
-                    event.currentTarget.value = event.currentTarget.value
-                      .replace(/\D/g, "")
-                      .slice(0, 10);
-                    void numberRegistration.onChange(event);
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={10}
-                  placeholder="S/N"
-                />
-                {errors.number && (
-                  <ErrorMessage
-                    message={errors.number.message ?? "Número inválido"}
-                  />
-                )}
-              </label>
-              <label className={CLIENT_ADDRESS_FIELD_CLASS}>
-                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Bairro</span>
-                <input
-                  {...register("neighborhood")}
-                  type="text"
-                  placeholder="Ex: Riozinho"
-                  autoComplete="address-level3"
-                />
-                {errors.neighborhood && (
-                  <ErrorMessage
-                    message={errors.neighborhood.message ?? "Informe o bairro"}
-                  />
-                )}
-              </label>
-              <label
-                className={`${CLIENT_ADDRESS_FIELD_CLASS} [grid-column:span_2] max-[400px]:[grid-column:1_/_-1]`}
-              >
-                <span className={CLIENT_ADDRESS_LABEL_CLASS}>Complemento</span>
-                <input
-                  {...register("complement")}
-                  type="text"
-                  placeholder="Ex: Restaurante Naza Refeições"
-                  autoComplete="address-line2"
-                />
-                {errors.complement && (
-                  <ErrorMessage
-                    message={
-                      errors.complement.message ?? "Complemento inválido"
-                    }
-                  />
-                )}
-              </label>
-            </div>
-            {Array.from({ length: additionalAddressCount }, (_, index) => (
+            <AddressFieldsGroup register={register} errors={errors} />
+            {additionalAddressFields.map((field, index) => (
               <div
-                className="[display:flex] [align-items:flex-end] [gap:6px]"
-                key={index}
+                className="mt-1.5 grid gap-[6px] border-t border-[var(--palette-neutral-2c2e31)] pt-2.5"
+                key={field.id}
               >
-                <label className="form-field [min-width:0] [flex:1] [&_input]:[height:30px] [&_input]:[width:100%] [&_input]:[min-width:0] [&_input]:[border-radius:5px] [&_input]:[padding:0_8px] [&_input]:[color:var(--palette-neutral-e0e1e4)] [&_input]:[background:var(--palette-neutral-191a1d)] [&_input]:[border:1px_solid_var(--palette-neutral-303236)] [&_input]:[font:inherit] min-[2000px]:[&_input]:[font-size:calc(12px_*_var(--app-font-scale))] [&_input::placeholder]:[color:var(--palette-neutral-64676e)] [&_input::placeholder]:[opacity:1] [&_input:focus]:[border-color:var(--palette-blue-6861d8)] [&_input:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_input[type='time']]:[color-scheme:dark] [&_select]:[height:30px] [&_select]:[width:100%] [&_select]:[min-width:0] [&_select]:[overflow:hidden] [&_select]:[border-radius:5px] [&_select]:[padding:0_8px] [&_select]:[text-overflow:ellipsis] [&_select]:[white-space:nowrap] [&_select]:[color:var(--palette-neutral-e0e1e4)] [&_select]:[color-scheme:dark] [&_select]:[background:var(--palette-neutral-191a1d)] [&_select]:[border:1px_solid_var(--palette-neutral-303236)] [&_select]:[font:inherit] min-[2000px]:[&_select]:[font-size:calc(12px_*_var(--app-font-scale))] [&_select:focus]:[border-color:var(--palette-blue-6861d8)] [&_select:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&_textarea]:[min-height:38px] [&_textarea]:[width:100%] [&_textarea]:[min-width:0] [&_textarea]:[resize:vertical] [&_textarea]:[border-radius:5px] [&_textarea]:[padding:6px_8px] [&_textarea]:[line-height:1.45] [&_textarea]:[color:var(--palette-neutral-e0e1e4)] [&_textarea]:[background:var(--palette-neutral-191a1d)] [&_textarea]:[border:1px_solid_var(--palette-neutral-303236)] [&_textarea]:[font:inherit] min-[2000px]:[&_textarea]:[font-size:calc(12px_*_var(--app-font-scale))] [&_textarea::placeholder]:[color:var(--palette-neutral-64676e)] [&_textarea::placeholder]:[opacity:1] [&_textarea:focus]:[border-color:var(--palette-blue-6861d8)] [&_textarea:focus]:[outline:2px_solid_var(--palette-rgb-104-97-216-alpha-20)] [&.form-field]:[display:grid] [&.form-field]:[min-width:0] [&.form-field]:[gap:5px] [&.form-field]:[font-size:calc(9px_*_var(--app-font-scale))] [&.form-field]:[color:var(--palette-neutral-aeb0b6)] min-[2000px]:[&.form-field]:[font-size:calc(11px_*_var(--app-font-scale))] [.new-client-form_&_input]:[height:32px]">
-                  <span className="form-field__label [&.form-field\_\_label]:[display:flex] [&.form-field\_\_label]:[min-height:12px] [&.form-field\_\_label]:[align-items:center] [&.form-field\_\_label]:[justify-content:space-between] [&.form-field\_\_label]:[gap:4px] [&.form-field\_\_label]:[font-size:calc(9px_*_var(--app-font-scale))] [&.form-field\_\_label]:[font-weight:600] [&.form-field\_\_label]:[color:var(--palette-neutral-babcc1)] min-[2000px]:[&.form-field\_\_label]:[font-size:calc(11px_*_var(--app-font-scale))] [.new-client-form_&]:[font-size:calc(9px_*_var(--app-font-scale))] [.new-client-form_&]:[letter-spacing:0.2px] [.new-client-form_&]:[color:var(--palette-neutral-8d929c)] [.new-client-form_&]:[text-transform:uppercase]">
+                <div className="[display:flex] [align-items:center] [justify-content:space-between] [gap:6px]">
+                  <span className={CLIENT_ADDRESS_LABEL_CLASS}>
                     Endereço adicional {index + 1}
                   </span>
-                  <input
-                    {...register(`additionalAddresses.${index}`)}
-                    type="text"
-                    placeholder="Informe outro endereço"
-                  />
-                </label>
-                <button
-                  className="additional-field-remove [&.additional-field-remove]:[min-height:24px] [&.additional-field-remove]:[cursor:pointer] [&.additional-field-remove]:[border-radius:5px] [&.additional-field-remove]:[padding:0_8px] [&.additional-field-remove]:[font-size:calc(8px_*_var(--app-font-scale))] [&.additional-field-remove]:[font-weight:600] [&.additional-field-remove]:[color:var(--palette-red-ff5260)] [&.additional-field-remove]:[background:var(--palette-pink-3b2029)] [&.additional-field-remove]:[border:1px_solid_var(--palette-red-59303a)]"
-                  type="button"
-                  onClick={() => removeAdditionalAddress(index)}
-                >
-                  Remover
-                </button>
+                  <button
+                    className="additional-field-remove [&.additional-field-remove]:[min-height:24px] [&.additional-field-remove]:[cursor:pointer] [&.additional-field-remove]:[border-radius:5px] [&.additional-field-remove]:[padding:0_8px] [&.additional-field-remove]:[font-size:calc(8px_*_var(--app-font-scale))] [&.additional-field-remove]:[font-weight:600] [&.additional-field-remove]:[color:var(--palette-red-ff5260)] [&.additional-field-remove]:[background:var(--palette-pink-3b2029)] [&.additional-field-remove]:[border:1px_solid_var(--palette-red-59303a)]"
+                    type="button"
+                    onClick={() => removeAdditionalAddress(index)}
+                  >
+                    Remover
+                  </button>
+                </div>
+                <AddressFieldsGroup
+                  register={register}
+                  prefix={`additionalAddresses.${index}`}
+                  errors={errors.additionalAddresses?.[index]}
+                />
               </div>
             ))}
             <div className="client-address-group__footer [&_>_span]:[text-align:right] [&_>_span]:[font-size:calc(8px_*_var(--app-font-scale))] [&_>_span]:[color:var(--palette-neutral-747983)] [&.client-address-group\_\_footer]:[display:flex] [&.client-address-group\_\_footer]:[align-items:center] [&.client-address-group\_\_footer]:[justify-content:space-between] [&.client-address-group\_\_footer]:[gap:8px]">
               <button
                 className="additional-field-button [&_span]:[font-size:calc(11px_*_var(--app-font-scale))] [&_span]:[color:var(--palette-red-ff4260)] [&.additional-field-button]:[display:inline-flex] [&.additional-field-button]:[min-height:21px] [&.additional-field-button]:[cursor:pointer] [&.additional-field-button]:[align-items:center] [&.additional-field-button]:[gap:5px] [&.additional-field-button]:[justify-self:start] [&.additional-field-button]:[border-radius:5px] [&.additional-field-button]:[padding:0_8px] [&.additional-field-button]:[font-size:calc(9px_*_var(--app-font-scale))] [&.additional-field-button]:[font-weight:600] [&.additional-field-button]:[color:var(--palette-neutral-b7bac1)] [&.additional-field-button]:[background:var(--palette-neutral-1b1c1f)] [&.additional-field-button]:[border:1px_solid_var(--palette-neutral-303236)] [&:hover]:[border-color:var(--palette-neutral-484a50)] [&:hover]:[color:var(--palette-neutral-f0f0f1)]"
                 type="button"
-                onClick={() => setAdditionalAddressCount((count) => count + 1)}
+                onClick={() =>
+                  appendAdditionalAddress({
+                    street: "",
+                    number: "",
+                    neighborhood: "",
+                    complement: "",
+                  })
+                }
               >
                 <span aria-hidden="true">＋</span> Adicionar outro endereço
               </button>
