@@ -1,75 +1,70 @@
-# React + TypeScript + Vite
+# Naza Refeições
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicativo de desktop para Windows que organiza pedidos, clientes e o envio para a cozinha pelo WhatsApp. Os dados ficam só no computador, em um banco SQLite local.
 
-Currently, two official plugins are available:
+## Requisitos
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Windows 10 ou Windows 11 (64 bits)
+- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) — já vem na maioria dos PCs; o instalador tenta obter se estiver faltando
+- Conexão com a internet apenas se você for enviar pedidos pelo WhatsApp
 
-## React Compiler
+Não é preciso instalar Node, Rust nem nenhum ambiente de programação.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Como instalar
 
-## Expanding the ESLint configuration
+1. Abra a página **[Releases](../../releases)** deste repositório.
+2. Na versão mais recente, baixe o arquivo `Naza Refeicoes_..._x64-setup.exe`.
+3. Execute o instalador e conclua os passos (não precisa de permissão de administrador).
+4. Abra **Naza Refeicoes** pelo menu Iniciar.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Se o Windows mostrar o aviso do SmartScreen (“O Windows protegeu o seu PC”):
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+1. Clique em **Mais informações**.
+2. Clique em **Executar assim mesmo**.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+Isso acontece porque o instalador ainda não está assinado com um certificado comercial. O arquivo veio deste repositório.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Primeiro uso
 
+1. Abra o aplicativo.
+2. Em **Configurações**, informe o WhatsApp da cozinha com código do país, DDD e número (exemplo: `5511999999999`) e escolha o tamanho da fonte.
+3. Cadastre as refeições e os clientes.
+4. Lance os pedidos em **Pedidos**. O dashboard mostra o movimento do dia.
+
+Para enviar o pedido à cozinha, o WhatsApp Desktop no mesmo PC ajuda. Se o aplicativo não estiver instalado, o Naza tenta abrir o WhatsApp Web no navegador.
+
+## Onde ficam os dados
+
+O banco **não** é gravado em `Program Files`. O arquivo fica na pasta de configuração do usuário:
+
+`%AppData%\com.nazarefeicoes.app\naza-refeicoes.db`
+
+Caminho típico:
+
+`C:\Users\<seu-usuario>\AppData\Roaming\com.nazarefeicoes.app\naza-refeicoes.db`
+
+Para fazer backup, feche o aplicativo e copie esse arquivo `.db`. Para restaurar, feche o aplicativo e substitua o arquivo pelo backup.
+
+## Atualizar
+
+Baixe o instalador da Release mais nova e execute de novo. Os pedidos e clientes já cadastrados permanecem, desde que o identificador do app não tenha mudado.
+
+## Problemas comuns
+
+| Situação | O que fazer |
+| --- | --- |
+| SmartScreen bloqueia o `.exe` | Mais informações → Executar assim mesmo |
+| O app não abre / pede WebView2 | Instale o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) e tente de novo |
+| Não abre o WhatsApp da cozinha | Confira o número em Configurações. Instale o WhatsApp Desktop ou use o WhatsApp Web |
+| Pedidos “sumiram” depois de reinstalar o Windows | Restaure o arquivo `naza-refeicoes.db` do backup |
+
+## Publicar uma nova versão (mantenedor)
+
+O instalador Windows é gerado no GitHub Actions quando uma tag `v*` é enviada.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+Ajuste a versão em `package.json`, `src-tauri/tauri.conf.json` e `src-tauri/Cargo.toml` antes da tag. O workflow cria um rascunho de Release com o `.exe`; revise e publique na página de Releases.

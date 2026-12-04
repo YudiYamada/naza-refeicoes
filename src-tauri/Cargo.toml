@@ -1,8 +1,8 @@
 [package]
 name = "app"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Aplicativo desktop para pedidos, clientes e cozinha da Naza Refeições"
+authors = ["Naza Refeicoes"]
 license = ""
 repository = ""
 edition = "2024"
