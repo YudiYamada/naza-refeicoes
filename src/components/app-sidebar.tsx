@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { ChefHatIcon, NavIcon } from "./icons/navigation-icons";
+import { NavIcon } from "./icons/navigation-icons";
 
 export type AppPage = "dashboard" | "orders" | "clients" | "settings";
 
@@ -45,13 +45,15 @@ export function AppSidebar({ activePage, onPageChange }: AppSidebarProps) {
   return (
     <aside className="sidebar [&.sidebar]:[display:flex] [&.sidebar]:[flex:0_0_165px] [&.sidebar]:[flex-direction:column] [&.sidebar]:[padding:14px_10px] [&.sidebar]:[background:var(--palette-neutral-202123)] [&.sidebar]:[border-right:1px_solid_var(--palette-neutral-303134)] max-[900px]:[&.sidebar]:[flex-basis:145px] max-[680px]:[&.sidebar]:[flex:0_0_auto] max-[680px]:[&.sidebar]:[flex-direction:row] max-[680px]:[&.sidebar]:[align-items:center] max-[680px]:[&.sidebar]:[justify-content:space-between] max-[680px]:[&.sidebar]:[gap:12px] max-[680px]:[&.sidebar]:[padding:10px_12px] max-[680px]:[&.sidebar]:[border-bottom:1px_solid_var(--palette-neutral-303134)] max-[680px]:[&.sidebar]:[border-right:0] min-[2000px]:[&.sidebar]:[flex-basis:180px]">
       <a
-        className="brand max-[680px]:[&_br]:[display:none] [&.brand]:[display:flex] [&.brand]:[align-items:flex-start] [&.brand]:[gap:10px] [&.brand]:[padding:0_6px_22px] [&.brand]:[font-size:calc(16px_*_var(--app-font-scale))] [&.brand]:[line-height:1.35] [&.brand]:[font-weight:700] [&.brand]:[color:var(--palette-neutral-f5f5f6)] [&.brand]:[text-decoration:none] max-[680px]:[&.brand]:[align-items:center] max-[680px]:[&.brand]:[gap:7px] max-[680px]:[&.brand]:[padding:0] max-[680px]:[&.brand]:[font-size:calc(13px_*_var(--app-font-scale))] min-[2000px]:[&.brand]:[font-size:calc(18px_*_var(--app-font-scale))]"
+        className="brand max-[680px]:[&_br]:[display:none] [&.brand]:[display:flex] [&.brand]:[align-items:center] [&.brand]:[gap:10px] [&.brand]:[padding:0_6px_22px] [&.brand]:[font-size:calc(16px_*_var(--app-font-scale))] [&.brand]:[line-height:1.25] [&.brand]:[font-weight:700] [&.brand]:[color:var(--palette-neutral-f5f5f6)] [&.brand]:[text-decoration:none] max-[680px]:[&.brand]:[align-items:center] max-[680px]:[&.brand]:[gap:7px] max-[680px]:[&.brand]:[padding:0] max-[680px]:[&.brand]:[font-size:calc(13px_*_var(--app-font-scale))] min-[2000px]:[&.brand]:[font-size:calc(18px_*_var(--app-font-scale))]"
         href="#"
         aria-label="Naza Refeições"
       >
-        <span className="brand__icon [&_svg]:[width:100%] [&_svg]:[fill:none] [&_svg]:[stroke:currentColor] [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&.brand\_\_icon]:[display:inline-flex] [&.brand\_\_icon]:[height:23px] [&.brand\_\_icon]:[width:20px] [&.brand\_\_icon]:[color:var(--palette-red-ff3158)] max-[680px]:[&.brand\_\_icon]:[height:20px] max-[680px]:[&.brand\_\_icon]:[width:19px]">
-          <ChefHatIcon />
-        </span>
+        <img
+          src="/app-logo.png"
+          alt=""
+          className="h-[30px] w-[30px] shrink-0 rounded-full object-cover max-[680px]:h-[24px] max-[680px]:w-[24px]"
+        />
         <span>
           Naza
           <br />
