@@ -328,6 +328,8 @@ function OrderModal({
     order && order.paidCents > 0 ? String(order.paidCents) : "",
   );
   const [clientSearch, setClientSearch] = useState(order?.customer ?? "");
+  const [showUnregisteredClientAlert, setShowUnregisteredClientAlert] =
+    useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isOpeningWhatsApp, setIsOpeningWhatsApp] = useState(false);
   const [savedKitchenMessage, setSavedKitchenMessage] = useState<string | null>(
@@ -362,6 +364,11 @@ function OrderModal({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (showUnregisteredClientAlert) {
+          setShowUnregisteredClientAlert(false);
+          return;
+        }
+
         onClose();
       }
     };
@@ -374,7 +381,7 @@ function OrderModal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, showUnregisteredClientAlert]);
 
   const currentTime = new Date().toLocaleTimeString("pt-BR", {
     hour: "2-digit",
@@ -383,6 +390,7 @@ function OrderModal({
 
   const handleClientSearchChange = (value: string) => {
     setClientSearch(value);
+    setShowUnregisteredClientAlert(false);
     const matchingClient = clients.find(
       (client) =>
         normalizeClientSearch(client.name) === normalizeClientSearch(value),
@@ -405,15 +413,17 @@ function OrderModal({
       form.setValue("clientId", String(matchingClient.id), {
         shouldDirty: true,
       });
+      setShowUnregisteredClientAlert(false);
       return;
     }
 
     if (clientSearch.trim()) {
       setClientSearch("");
       form.setValue("clientId", "", { shouldDirty: true });
+      setShowUnregisteredClientAlert(true);
       form.setError("clientId", {
         type: "manual",
-        message: "Selecione um cliente cadastrado na lista.",
+        message: "Apenas clientes cadastrados podem fazer um pedido.",
       });
     }
   };
@@ -451,9 +461,10 @@ function OrderModal({
     );
 
     if (!selectedClient) {
+      setShowUnregisteredClientAlert(true);
       form.setError("clientId", {
         type: "manual",
-        message: "Selecione um cliente cadastrado na lista.",
+        message: "Apenas clientes cadastrados podem fazer um pedido.",
       });
       return;
     }
@@ -891,6 +902,45 @@ function OrderModal({
           </footer>
         </form>
       </section>
+      {showUnregisteredClientAlert && (
+        <div
+          className="modal-backdrop [&.modal-backdrop]:[position:fixed] [&.modal-backdrop]:[inset:0] [&.modal-backdrop]:[z-index:20] [&.modal-backdrop]:[display:grid] [&.modal-backdrop]:[place-items:center] [&.modal-backdrop]:[padding:20px] [&.modal-backdrop]:[backdrop-filter:blur(4px)] [&.modal-backdrop]:[background:var(--palette-rgb-0-0-0-alpha-76)] max-[680px]:[&.modal-backdrop]:[padding:12px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowUnregisteredClientAlert(false);
+            }
+          }}
+        >
+          <section
+            className="client-alert-card [&.client-alert-card]:[width:min(100%,_360px)] [&.client-alert-card]:[border-radius:10px] [&.client-alert-card]:[padding:20px] [&.client-alert-card]:[color:var(--palette-neutral-d7d8db)] [&.client-alert-card]:[box-shadow:0_24px_80px_var(--palette-rgb-0-0-0-alpha-55)] [&.client-alert-card]:[background:var(--palette-neutral-1e1f22)] [&.client-alert-card]:[border:1px_solid_var(--palette-neutral-2c2d30)]"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="unregistered-client-title"
+            aria-describedby="unregistered-client-description"
+          >
+            <h2
+              id="unregistered-client-title"
+              className="[margin:0] [font-size:14px] [font-weight:700] [color:var(--palette-neutral-f0f0f2)]"
+            >
+              Cliente não cadastrado
+            </h2>
+            <p
+              id="unregistered-client-description"
+              className="[margin:8px_0_16px] [font-size:11px] [line-height:1.5] [color:var(--palette-neutral-b7bac1)]"
+            >
+              Apenas clientes cadastrados podem fazer um pedido.
+            </p>
+            <button
+              className="form-submit [&_span]:[margin-right:5px] [&_span]:[color:var(--palette-neutral-ffffff)] [&.form-submit]:[min-height:30px] [&.form-submit]:[cursor:pointer] [&.form-submit]:[border-radius:5px] [&.form-submit]:[padding:0_12px] [&.form-submit]:[font-size:10px] [&.form-submit]:[font-weight:700] [&.form-submit]:[color:white] [&.form-submit]:[background:var(--palette-red-ff2851)] [&.form-submit]:[border:0] [&:hover]:[background:var(--palette-red-ff4164)]"
+              type="button"
+              autoFocus
+              onClick={() => setShowUnregisteredClientAlert(false)}
+            >
+              Entendi
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
