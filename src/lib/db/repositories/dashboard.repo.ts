@@ -23,9 +23,6 @@ const LegacyItemRowSchema = z.object({
   order_id: z.number().int().positive(),
   item: z.string().trim().min(1),
 });
-const DebtRowSchema = z.object({
-  debt_cents: z.number().int().nonnegative(),
-});
 const OrderItemsSchema = z.array(z.string().trim().min(1));
 
 function getLocalDateKey(date: Date): string {
@@ -56,7 +53,8 @@ function getWeekdays(dateKey: string) {
 
     return {
       dateKey: getLocalDateKey(weekday),
-      day: weekday.toLocaleDateString("pt-BR", { weekday: "short" })
+      day: weekday
+        .toLocaleDateString("pt-BR", { weekday: "short" })
         .replace(".", "")
         .replace(/^./, (letter) => letter.toLocaleUpperCase("pt-BR")),
       revenueCents: 0,
@@ -74,23 +72,29 @@ function getErrorMessage(error: unknown): Error {
         ? ` Detalhe técnico: ${error}`
         : "";
 
-  return new Error(`Não foi possível carregar os indicadores do dashboard.${detail}`, {
-    cause: error,
-  });
+  return new Error(
+    `Não foi possível carregar os indicadores do dashboard.${detail}`,
+    {
+      cause: error,
+    },
+  );
 }
 
 export async function getDashboardStats(
   dateKey: string,
 ): Promise<DashboardStats> {
   try {
-    const parsedDateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(dateKey);
+    const parsedDateKey = z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .parse(dateKey);
     const week = getWeekdays(parsedDateKey);
     const startDate = week[0].dateKey;
     const weekdayEndDate = week[week.length - 1].dateKey;
     const endDate =
       parsedDateKey > weekdayEndDate ? parsedDateKey : weekdayEndDate;
     const db = await getDb();
-    const [orderRows, legacyItemRows, debtRows] = await Promise.all([
+    const [orderRows, legacyItemRows] = await Promise.all([
       db.select<unknown[]>(
         `SELECT
           id,
@@ -113,15 +117,6 @@ export async function getDashboardStats(
         ORDER BY client_order_items.position, client_order_items.id`,
         [startDate, endDate],
       ),
-      db.select<unknown[]>(`
-        SELECT COALESCE(SUM(
-          CASE
-            WHEN total_cents > paid_cents THEN total_cents - paid_cents
-            ELSE 0
-          END
-        ), 0) AS debt_cents
-        FROM client_orders
-      `),
     ]);
 
     const orders = z.array(DashboardOrderRowSchema).parse(orderRows);
@@ -135,11 +130,10 @@ export async function getDashboardStats(
       legacyItemsByOrder.set(orderId, items);
     }
 
-    const weekByDate = new Map(week.map((weekday) => [weekday.dateKey, weekday]));
-    const paymentTotals = new Map<
-      string,
-      { count: number }
-    >();
+    const weekByDate = new Map(
+      week.map((weekday) => [weekday.dateKey, weekday]),
+    );
+    const paymentTotals = new Map<string, { count: number }>();
     const dishCounts = new Map<string, number>();
     const statuses = {
       preparing: 0,
@@ -147,6 +141,7 @@ export async function getDashboardStats(
       completed: 0,
     };
     let revenueCents = 0;
+    let debtCents = 0;
     let ordersCount = 0;
     let totalPortions = 0;
 
@@ -159,9 +154,17 @@ export async function getDashboardStats(
 
       const orderDateKey = getLocalDateKey(orderDate);
       const weekday = weekByDate.get(orderDateKey);
+      const orderRevenueCents =
+        order.payment_method === "Fiado"
+          ? 0
+          : Math.min(order.total_cents, order.paid_cents);
+      const orderDebtCents =
+        order.total_cents > order.paid_cents
+          ? order.total_cents - order.paid_cents
+          : 0;
 
       if (weekday) {
-        weekday.revenueCents += order.total_cents;
+        weekday.revenueCents += orderRevenueCents;
         weekday.ordersCount += 1;
       }
 
@@ -169,7 +172,8 @@ export async function getDashboardStats(
         continue;
       }
 
-      revenueCents += order.total_cents;
+      revenueCents += orderRevenueCents;
+      debtCents += orderDebtCents;
       ordersCount += 1;
       statuses[order.status] += 1;
 
@@ -191,16 +195,17 @@ export async function getDashboardStats(
       }
     }
 
-    const debt = DebtRowSchema.parse(z.array(DebtRowSchema).parse(debtRows)[0]);
     const payments = Array.from(paymentTotals, ([name, totals]) => ({
       name: OrderPaymentMethodSchema.parse(name),
       ...totals,
-      share: ordersCount === 0 ? 0 : Math.round((totals.count / ordersCount) * 100),
+      share:
+        ordersCount === 0 ? 0 : Math.round((totals.count / ordersCount) * 100),
     })).sort((left, right) => right.count - left.count);
     const dishes = Array.from(dishCounts, ([name, count]) => ({
       name,
       count,
-      share: totalPortions === 0 ? 0 : Math.round((count / totalPortions) * 100),
+      share:
+        totalPortions === 0 ? 0 : Math.round((count / totalPortions) * 100),
     }))
       .sort((left, right) => right.count - left.count)
       .slice(0, 4);
@@ -208,7 +213,7 @@ export async function getDashboardStats(
     return DashboardStatsSchema.parse({
       revenueCents,
       ordersCount,
-      debtCents: debt.debt_cents,
+      debtCents,
       week,
       payments,
       paymentOrdersCount: ordersCount,
