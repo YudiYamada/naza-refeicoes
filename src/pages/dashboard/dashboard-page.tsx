@@ -18,8 +18,14 @@ const DISH_COLORS = [
 export function DashboardPage() {
   const dashboardQuery = useDashboardStats();
   const stats = dashboardQuery.data;
-  const weekRevenueMax = Math.max(...(stats?.week.map((day) => day.revenueCents) ?? [0]), 1);
-  const weekOrdersMax = Math.max(...(stats?.week.map((day) => day.ordersCount) ?? [0]), 1);
+  const weekRevenueMax = Math.max(
+    ...(stats?.week.map((day) => day.revenueCents) ?? [0]),
+    1,
+  );
+  const weekOrdersMax = Math.max(
+    ...(stats?.week.map((day) => day.ordersCount) ?? [0]),
+    1,
+  );
   const week = (stats?.week ?? []).map((item, index, days) => ({
     ...item,
     day: item.isToday ? `Hoje (${item.day})` : item.day,
@@ -43,13 +49,16 @@ export function DashboardPage() {
       const previousShare = payments
         .slice(0, index)
         .reduce((total, entry) => total + entry.count, 0);
-      const start = stats && stats.paymentOrdersCount > 0
-        ? (previousShare / stats.paymentOrdersCount) * 100
-        : 0;
-      const end = stats && stats.paymentOrdersCount > 0
-        ? ((previousShare + payment.count) / stats.paymentOrdersCount) * 100
-        : 0;
-      const color = PAYMENT_COLORS[payment.name] ?? "var(--palette-neutral-71757c)";
+      const start =
+        stats && stats.paymentOrdersCount > 0
+          ? (previousShare / stats.paymentOrdersCount) * 100
+          : 0;
+      const end =
+        stats && stats.paymentOrdersCount > 0
+          ? ((previousShare + payment.count) / stats.paymentOrdersCount) * 100
+          : 0;
+      const color =
+        PAYMENT_COLORS[payment.name] ?? "var(--palette-neutral-71757c)";
 
       return [...gradient, `${color} ${start}% ${end}%`];
     },
@@ -77,7 +86,7 @@ export function DashboardPage() {
   ];
 
   return (
-    <div className="dashboard-page [&.dashboard-page]:[display:flex] [&.dashboard-page]:[min-height:0] [&.dashboard-page]:[flex:1] [&.dashboard-page]:[flex-direction:column] [&.dashboard-page]:[gap:10px] max-[680px]:[&.dashboard-page]:[gap:12px]">
+    <div className="dashboard-page [&.dashboard-page]:[display:flex] [&.dashboard-page]:[min-height:0] [&.dashboard-page]:[flex:1] [&.dashboard-page]:[scrollbar-width:thin] [&.dashboard-page]:[scrollbar-color:var(--palette-neutral-3a3b3e)_transparent] [&.dashboard-page]:[flex-direction:column] [&.dashboard-page]:[gap:10px] [&.dashboard-page]:[overflow-y:auto] max-[680px]:[&.dashboard-page]:[gap:12px]">
       <header className="dashboard-page__header [&_h1]:[margin:0] [&_h1]:[font-size:calc(18px_*_var(--app-font-scale))] [&_h1]:[line-height:1.3] [&_h1]:[font-weight:700] [&_h1]:[color:var(--palette-neutral-f0f0f2)] [&_p]:[margin:2px_0_0] [&_p]:[font-size:calc(11px_*_var(--app-font-scale))] [&_p]:[color:var(--palette-neutral-9699a1)] [&.dashboard-page\_\_header]:[display:flex] [&.dashboard-page\_\_header]:[min-height:56px] [&.dashboard-page\_\_header]:[align-items:center] [&.dashboard-page\_\_header]:[justify-content:space-between] [&.dashboard-page\_\_header]:[gap:14px] max-[680px]:[&.dashboard-page\_\_header]:[min-height:48px]">
         <div>
           <h1>Dashboard</h1>
@@ -92,10 +101,10 @@ export function DashboardPage() {
       )}
 
       <section
-        className="dashboard-kpis [&.dashboard-kpis]:[display:grid] [&.dashboard-kpis]:[flex:0_0_59px] [&.dashboard-kpis]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.dashboard-kpis]:[gap:10px] max-[680px]:[&.dashboard-kpis]:[flex:0_0_auto] max-[680px]:[&.dashboard-kpis]:[grid-template-columns:repeat(2,_minmax(0,_1fr))]"
+        className="dashboard-kpis [&.dashboard-kpis]:[display:grid] [&.dashboard-kpis]:[flex:0_0_auto] [&.dashboard-kpis]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.dashboard-kpis]:[gap:10px] max-[680px]:[&.dashboard-kpis]:[flex:0_0_auto] max-[680px]:[&.dashboard-kpis]:[grid-template-columns:repeat(2,_minmax(0,_1fr))]"
         aria-label="Indicadores de hoje"
       >
-        <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:calc(9px_*_var(--app-font-scale))] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(20px_*_var(--app-font-scale))] [&_strong]:[line-height:1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
+        <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:calc(9px_*_var(--app-font-scale))] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(20px_*_var(--app-font-scale))] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-height:59px] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
           <div>
             <span>Faturamento do Dia</span>
             <strong>{formatCentsToBRL(stats?.revenueCents ?? 0)}</strong>
@@ -110,7 +119,7 @@ export function DashboardPage() {
             </svg>
           </span>
         </article>
-        <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:calc(9px_*_var(--app-font-scale))] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(20px_*_var(--app-font-scale))] [&_strong]:[line-height:1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
+        <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:calc(9px_*_var(--app-font-scale))] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(20px_*_var(--app-font-scale))] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-height:59px] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
           <div>
             <span>Pedidos Realizados Hoje</span>
             <strong>
@@ -127,7 +136,7 @@ export function DashboardPage() {
             </svg>
           </span>
         </article>
-        <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:calc(9px_*_var(--app-font-scale))] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(20px_*_var(--app-font-scale))] [&_strong]:[line-height:1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
+        <article className="dashboard-kpi [&_>_div]:[display:grid] [&_>_div]:[min-width:0] [&_>_div]:[gap:4px] [&_>_div_>_span]:[overflow:hidden] [&_>_div_>_span]:[font-size:calc(9px_*_var(--app-font-scale))] [&_>_div_>_span]:[font-weight:700] [&_>_div_>_span]:[letter-spacing:0.3px] [&_>_div_>_span]:[text-overflow:ellipsis] [&_>_div_>_span]:[white-space:nowrap] [&_>_div_>_span]:[color:var(--palette-neutral-b7bac1)] [&_>_div_>_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(20px_*_var(--app-font-scale))] [&_strong]:[line-height:1.1] [&_strong]:[font-weight:700] [&_strong]:[color:var(--palette-neutral-e7e8eb)] [&_strong_small]:[font-size:calc(10px_*_var(--app-font-scale))] [&_strong_small]:[font-weight:500] [&_strong_small]:[color:var(--palette-neutral-a7aab1)] [&.dashboard-kpi]:[display:flex] [&.dashboard-kpi]:[min-height:59px] [&.dashboard-kpi]:[min-width:0] [&.dashboard-kpi]:[align-items:center] [&.dashboard-kpi]:[justify-content:space-between] [&.dashboard-kpi]:[gap:10px] [&.dashboard-kpi]:[border-radius:7px] [&.dashboard-kpi]:[padding:10px_11px] [&.dashboard-kpi]:[background:var(--palette-neutral-202224)] max-[680px]:[&.dashboard-kpi]:[min-height:61px] max-[680px]:[&:last-child]:[grid-column:1_/_-1]">
           <div>
             <span>A Receber (Fiado)</span>
             <strong className="dashboard-kpi__debt [.dashboard-kpi_&]:[color:var(--palette-red-ff8879)]">
@@ -147,7 +156,7 @@ export function DashboardPage() {
       </section>
 
       <section
-        className="dashboard-middle [&.dashboard-middle]:[display:grid] [&.dashboard-middle]:[min-height:0] [&.dashboard-middle]:[flex:1_1_0] [&.dashboard-middle]:[grid-template-columns:minmax(0,_2fr)_minmax(275px,_1fr)] [&.dashboard-middle]:[gap:10px] max-[900px]:[&.dashboard-middle]:[grid-template-columns:minmax(0,_1.65fr)_minmax(240px,_1fr)] max-[680px]:[&.dashboard-middle]:[flex:0_0_auto] max-[680px]:[&.dashboard-middle]:[grid-template-columns:minmax(0,_1fr)]"
+        className="dashboard-middle [&.dashboard-middle]:[display:grid] [&.dashboard-middle]:[min-height:320px] [&.dashboard-middle]:[flex:1_1_0] [&.dashboard-middle]:[grid-template-columns:minmax(0,_2fr)_minmax(275px,_1fr)] [&.dashboard-middle]:[gap:10px] max-[900px]:[&.dashboard-middle]:[grid-template-columns:minmax(0,_1.65fr)_minmax(240px,_1fr)] max-[680px]:[&.dashboard-middle]:[min-height:0] max-[680px]:[&.dashboard-middle]:[flex:0_0_auto] max-[680px]:[&.dashboard-middle]:[grid-template-columns:minmax(0,_1fr)]"
         aria-label="Desempenho semanal e formas de pagamento"
       >
         <article className="dashboard-panel dashboard-week-panel [&.dashboard-panel]:[display:flex] [&.dashboard-panel]:[min-height:0] [&.dashboard-panel]:[min-width:0] [&.dashboard-panel]:[flex-direction:column] [&.dashboard-panel]:[border-radius:7px] [&.dashboard-panel]:[padding:10px_11px] [&.dashboard-panel]:[background:var(--palette-neutral-202224)] [&.dashboard-week-panel]:[overflow:hidden] max-[680px]:[&.dashboard-week-panel]:[min-height:320px]">
@@ -218,10 +227,7 @@ export function DashboardPage() {
                 y2={y}
               />
             ))}
-            <path
-              d={revenueAreaPath}
-              fill="url(#dashboard-revenue-fill)"
-            />
+            <path d={revenueAreaPath} fill="url(#dashboard-revenue-fill)" />
             {week.map((item) => (
               <rect
                 className={
@@ -280,7 +286,7 @@ export function DashboardPage() {
           </header>
           <div className="dashboard-payment-content [&.dashboard-payment-content]:[display:flex] [&.dashboard-payment-content]:[min-height:0] [&.dashboard-payment-content]:[flex:1] [&.dashboard-payment-content]:[flex-direction:column] [&.dashboard-payment-content]:[align-items:center] [&.dashboard-payment-content]:[justify-content:center] [&.dashboard-payment-content]:[gap:12px] [&.dashboard-payment-content]:[padding:8px_0_2px]">
             <div
-              className="dashboard-donut [&_>_div]:[position:relative] [&_>_div]:[display:grid] [&_>_div]:[gap:3px] [&_>_div]:[text-align:center] [&_span]:[font-size:calc(14px_*_var(--app-font-scale))] [&_span]:[color:var(--palette-neutral-9da0a7)] [&_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(24px_*_var(--app-font-scale))] [&_strong]:[color:var(--palette-neutral-e8e9eb)] [&.dashboard-donut]:[position:relative] [&.dashboard-donut]:[display:grid] [&.dashboard-donut]:[aspect-ratio:1] [&.dashboard-donut]:[width:min(100%,_290px)] [&.dashboard-donut]:[place-items:center] [&.dashboard-donut]:[justify-self:center] [&.dashboard-donut]:[border-radius:50%] [&::before]:[position:absolute] [&::before]:[inset:34px] [&::before]:[border-radius:50%] [&::before]:[content:''] [&::before]:[background:var(--palette-neutral-202224)]"
+              className="dashboard-donut [&_>_div]:[position:relative] [&_>_div]:[display:grid] [&_>_div]:[gap:3px] [&_>_div]:[text-align:center] [&_span]:[font-size:calc(14px_*_var(--app-font-scale))] [&_span]:[color:var(--palette-neutral-9da0a7)] [&_span]:[text-transform:uppercase] [&_strong]:[font-size:calc(24px_*_var(--app-font-scale))] [&_strong]:[color:var(--palette-neutral-e8e9eb)] [&.dashboard-donut]:[position:relative] [&.dashboard-donut]:[display:grid] [&.dashboard-donut]:[aspect-ratio:1] [&.dashboard-donut]:[width:min(100%,_27vh,_290px)] [&.dashboard-donut]:[place-items:center] [&.dashboard-donut]:[justify-self:center] [&.dashboard-donut]:[border-radius:50%] [&::before]:[position:absolute] [&::before]:[inset:30px] [&::before]:[border-radius:50%] [&::before]:[content:''] [&::before]:[background:var(--palette-neutral-202224)]"
               role="img"
               aria-label="Distribuição das formas de pagamento usadas hoje"
               style={{
@@ -305,8 +311,7 @@ export function DashboardPage() {
                           "var(--palette-neutral-71757c)",
                       }}
                     />
-                    {payment.name}{" "}
-                    <small>({payment.share}%)</small>
+                    {payment.name} <small>({payment.share}%)</small>
                   </span>
                   <strong
                     className={
@@ -328,7 +333,7 @@ export function DashboardPage() {
       </section>
 
       <section
-        className="dashboard-bottom [&.dashboard-bottom]:[display:grid] [&.dashboard-bottom]:[min-height:0] [&.dashboard-bottom]:[flex:0_0_154px] [&.dashboard-bottom]:[grid-template-columns:minmax(0,_1.55fr)_minmax(320px,_1fr)] [&.dashboard-bottom]:[gap:10px] max-[900px]:[&.dashboard-bottom]:[grid-template-columns:minmax(0,_1.35fr)_minmax(280px,_1fr)] max-[680px]:[&.dashboard-bottom]:[flex:0_0_auto] max-[680px]:[&.dashboard-bottom]:[grid-template-columns:minmax(0,_1fr)]"
+        className="dashboard-bottom [&.dashboard-bottom]:[display:grid] [&.dashboard-bottom]:[min-height:154px] [&.dashboard-bottom]:[flex:0_0_auto] [&.dashboard-bottom]:[grid-template-columns:minmax(0,_1.55fr)_minmax(320px,_1fr)] [&.dashboard-bottom]:[gap:10px] max-[900px]:[&.dashboard-bottom]:[grid-template-columns:minmax(0,_1.35fr)_minmax(280px,_1fr)] max-[680px]:[&.dashboard-bottom]:[min-height:0] max-[680px]:[&.dashboard-bottom]:[flex:0_0_auto] max-[680px]:[&.dashboard-bottom]:[grid-template-columns:minmax(0,_1fr)]"
         aria-label="Produtos populares e status da operação"
       >
         <article className="dashboard-panel dashboard-dishes-panel max-[680px]:[&.dashboard-dishes-panel]:[min-height:185px] [&.dashboard-panel]:[display:flex] [&.dashboard-panel]:[min-height:0] [&.dashboard-panel]:[min-width:0] [&.dashboard-panel]:[flex-direction:column] [&.dashboard-panel]:[border-radius:7px] [&.dashboard-panel]:[padding:10px_11px] [&.dashboard-panel]:[background:var(--palette-neutral-202224)]">
@@ -348,7 +353,8 @@ export function DashboardPage() {
                   <span
                     className="dashboard-dish-rank [&.dashboard-dish-rank]:[display:grid] [&.dashboard-dish-rank]:[height:13px] [&.dashboard-dish-rank]:[width:13px] [&.dashboard-dish-rank]:[place-items:center] [&.dashboard-dish-rank]:[border-radius:2px] [&.dashboard-dish-rank]:[font-size:calc(8px_*_var(--app-font-scale))] [&.dashboard-dish-rank]:[font-weight:700] [&.dashboard-dish-rank]:[background:var(--palette-neutral-303236)]"
                     style={{
-                      color: DISH_COLORS[index] ?? "var(--palette-neutral-71757c)",
+                      color:
+                        DISH_COLORS[index] ?? "var(--palette-neutral-71757c)",
                     }}
                   >
                     {index + 1}
@@ -386,10 +392,10 @@ export function DashboardPage() {
               <p>Fluxo da linha de entrega em tempo real</p>
             </div>
           </header>
-          <div className="dashboard-operation-stats [&.dashboard-operation-stats]:[margin-top:7px] [&.dashboard-operation-stats]:[display:grid] [&.dashboard-operation-stats]:[min-height:0] [&.dashboard-operation-stats]:[flex:1] [&.dashboard-operation-stats]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.dashboard-operation-stats]:[align-items:end] [&.dashboard-operation-stats]:[gap:7px]">
+          <div className="dashboard-operation-stats [&.dashboard-operation-stats]:[margin-top:7px] [&.dashboard-operation-stats]:[display:grid] [&.dashboard-operation-stats]:[min-height:0] [&.dashboard-operation-stats]:[flex:1] [&.dashboard-operation-stats]:[grid-template-columns:repeat(3,_minmax(0,_1fr))] [&.dashboard-operation-stats]:[align-items:stretch] [&.dashboard-operation-stats]:[gap:7px]">
             {operationStatuses.map((status) => (
               <article
-                className={`dashboard-operation-stat dashboard-operation-stat--${status.className} [&_>_span:last-child]:[overflow:hidden] [&_>_span:last-child]:[font-size:calc(8px_*_var(--app-font-scale))] [&_>_span:last-child]:[text-overflow:ellipsis] [&_>_span:last-child]:[white-space:nowrap] [&_>_span:last-child]:[color:var(--palette-neutral-c2c4c9)] [&_strong]:[font-size:calc(17px_*_var(--app-font-scale))] [&_strong]:[line-height:1] [&_strong]:[color:var(--palette-neutral-e3e4e6)] [&.dashboard-operation-stat]:[display:grid] [&.dashboard-operation-stat]:[height:72px] [&.dashboard-operation-stat]:[min-width:0] [&.dashboard-operation-stat]:[align-content:end] [&.dashboard-operation-stat]:[gap:3px] [&.dashboard-operation-stat]:[border-radius:5px] [&.dashboard-operation-stat]:[padding:7px_8px] [&.dashboard-operation-stat]:[background:var(--palette-neutral-242629)] [&.dashboard-operation-stat]:[border-bottom:2px_solid] [&.dashboard-operation-stat--preparing]:[border-color:var(--palette-red-ff526d)] [&.dashboard-operation-stat--delivery]:[border-color:var(--palette-blue-87a9ff)] [&.dashboard-operation-stat--completed]:[border-color:var(--palette-green-35c995)]`}
+                className={`dashboard-operation-stat dashboard-operation-stat--${status.className} [&_>_span:last-child]:[overflow:hidden] [&_>_span:last-child]:[font-size:calc(8px_*_var(--app-font-scale))] [&_>_span:last-child]:[line-height:1.25] [&_>_span:last-child]:[text-overflow:ellipsis] [&_>_span:last-child]:[white-space:nowrap] [&_>_span:last-child]:[color:var(--palette-neutral-c2c4c9)] [&_strong]:[font-size:calc(17px_*_var(--app-font-scale))] [&_strong]:[line-height:1.1] [&_strong]:[color:var(--palette-neutral-e3e4e6)] [&.dashboard-operation-stat]:[display:grid] [&.dashboard-operation-stat]:[min-height:72px] [&.dashboard-operation-stat]:[min-width:0] [&.dashboard-operation-stat]:[align-content:end] [&.dashboard-operation-stat]:[gap:3px] [&.dashboard-operation-stat]:[border-radius:5px] [&.dashboard-operation-stat]:[padding:7px_8px] [&.dashboard-operation-stat]:[background:var(--palette-neutral-242629)] [&.dashboard-operation-stat]:[border-bottom:2px_solid] [&.dashboard-operation-stat--completed]:[border-color:var(--palette-green-35c995)] [&.dashboard-operation-stat--delivery]:[border-color:var(--palette-blue-87a9ff)] [&.dashboard-operation-stat--preparing]:[border-color:var(--palette-red-ff526d)]`}
                 key={status.name}
               >
                 <span className="dashboard-operation-stat__icon [&.dashboard-operation-stat\_\_icon]:[justify-self:end] [&.dashboard-operation-stat\_\_icon]:[font-size:calc(13px_*_var(--app-font-scale))] [&.dashboard-operation-stat\_\_icon]:[line-height:1] [&.dashboard-operation-stat\_\_icon]:[font-weight:700] [.dashboard-operation-stat--completed_&]:[color:var(--palette-green-35c995)] [.dashboard-operation-stat--delivery_&]:[color:var(--palette-blue-87a9ff)] [.dashboard-operation-stat--preparing_&]:[color:var(--palette-red-ff526d)]">

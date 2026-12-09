@@ -139,7 +139,7 @@ export function ClientsPage() {
             setIsNewClientOpen(true);
           }}
         >
-          Novo Cliente
+          ＋ Novo Cliente
         </button>
       </header>
       {clientsQuery.isSuccess && (
