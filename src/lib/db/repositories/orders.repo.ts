@@ -104,6 +104,35 @@ function formatDeliveryTime(value: string): string {
   })}`;
 }
 
+function buildOrderTimestampForDateKey(
+  dateKey: string,
+  todayKey: string,
+): string {
+  if (dateKey === todayKey) {
+    return new Date().toISOString();
+  }
+
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const now = new Date();
+  const targetDate = new Date(
+    year,
+    month - 1,
+    day,
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+  );
+
+  if (
+    Number.isNaN(targetDate.getTime()) ||
+    getLocalDateKey(targetDate) !== dateKey
+  ) {
+    throw new Error("A data informada para o pedido é inválida.");
+  }
+
+  return targetDate.toISOString();
+}
+
 export function getCurrentOrderDateKey(): string {
   return getLocalDateKey(new Date());
 }
@@ -212,7 +241,12 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
   try {
     const input = CreateOrderInputSchema.parse(rawInput);
     const db = await getDb();
-    const dateKey = getCurrentOrderDateKey();
+    const todayKey = getCurrentOrderDateKey();
+    const dateKey = input.orderDate ?? todayKey;
+    const orderDateIso = buildOrderTimestampForDateKey(dateKey, todayKey);
+    const isPastOrder = dateKey < todayKey;
+    const status = isPastOrder ? "completed" : "preparing";
+    const completedAt = isPastOrder ? orderDateIso : null;
     const summary = input.notes
       ? `${input.items.join(", ")} — Observação: ${input.notes}`
       : input.items.join(", ");
@@ -228,6 +262,7 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
         paid_cents,
         balance_used_cents,
         status,
+        completed_at,
         payment_status,
         items_json,
         delivery_time,
@@ -243,17 +278,19 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
           FROM client_orders
           WHERE date(order_date, 'localtime') = $2
         )),
-        $3, $4, $5, $6, $7, $8, 'preparing', $9, $10, $11, $12, $13
+        $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
       )`,
       [
         input.clientId,
         dateKey,
-        new Date().toISOString(),
+        orderDateIso,
         summary,
         input.paymentMethod,
         input.totalCents,
         input.paidCents,
         input.balanceUsedCents,
+        status,
+        completedAt,
         input.paidCents < input.totalCents ? "credit" : "paid",
         JSON.stringify(input.items),
         input.deliveryTime,

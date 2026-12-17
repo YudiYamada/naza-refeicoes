@@ -240,7 +240,7 @@ export async function listClients(): Promise<Client[]> {
             total_cents, paid_cents, balance_used_cents, status, payment_status,
             items_json, delivery_address
           FROM client_orders
-          ORDER BY id DESC
+          ORDER BY order_date DESC, id DESC
         `),
       db.select<unknown[]>(
         "SELECT order_id, item FROM client_order_items ORDER BY position, id",

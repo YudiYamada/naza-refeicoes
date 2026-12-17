@@ -26,6 +26,8 @@ import {
   type NewClientFormValues,
   type NewClientInput,
 } from "../../features/clients/schemas/client";
+import { OrderModal } from "../../features/orders/components/order-modal";
+import { useCurrentOrderDate } from "../../features/orders/hooks/use-orders";
 import {
   formatClientAddress,
   parseClientAddress,
@@ -89,6 +91,8 @@ export function ClientsPage() {
   const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [isClientOrdersOpen, setIsClientOrdersOpen] = useState(false);
   const [isEditingClient, setIsEditingClient] = useState(false);
+  const [isCreatingOrder, setIsCreatingOrder] = useState(false);
+  const currentOrderDate = useCurrentOrderDate();
   const selectedClient =
     clients.find((client) => client.id === selectedClientId) ?? null;
   const clientsWithBalance = clients.filter(
@@ -121,6 +125,7 @@ export function ClientsPage() {
     setSelectedClientId(null);
     setIsClientOrdersOpen(false);
     setIsEditingClient(false);
+    setIsCreatingOrder(false);
   };
 
   return (
@@ -396,7 +401,10 @@ export function ClientsPage() {
           }}
         />
       )}
-      {selectedClient && isClientOrdersOpen && !isEditingClient ? (
+      {selectedClient &&
+      isClientOrdersOpen &&
+      !isEditingClient &&
+      !isCreatingOrder ? (
         <ClientOrdersModal
           client={selectedClient}
           isUpdatingPayment={updatePaymentMutation.isPending}
@@ -411,9 +419,10 @@ export function ClientsPage() {
             })
           }
         />
-      ) : selectedClient && !isEditingClient ? (
+      ) : selectedClient && !isEditingClient && !isCreatingOrder ? (
         <ClientDetailsModal
           client={selectedClient}
+          canCreateOrder={isTauriRuntime}
           onClose={closeClientDetails}
           onViewOrders={() => setIsClientOrdersOpen(true)}
           onEdit={() => {
@@ -421,8 +430,17 @@ export function ClientsPage() {
             deleteClientMutation.reset();
             setIsEditingClient(true);
           }}
+          onCreateOrder={() => setIsCreatingOrder(true)}
         />
       ) : null}
+      {selectedClient && isCreatingOrder && (
+        <OrderModal
+          dateKey={currentOrderDate}
+          initialClient={selectedClient}
+          allowCustomOrderDate
+          onClose={() => setIsCreatingOrder(false)}
+        />
+      )}
       {selectedClient && isEditingClient && (
         <NewClientModal
           client={selectedClient}
@@ -536,14 +554,18 @@ function ClientOrderContent({ order }: { order: ClientOrder }) {
 
 function ClientDetailsModal({
   client,
+  canCreateOrder,
   onClose,
   onViewOrders,
   onEdit,
+  onCreateOrder,
 }: {
   client: Client;
+  canCreateOrder: boolean;
   onClose: () => void;
   onViewOrders: () => void;
   onEdit: () => void;
+  onCreateOrder: () => void;
 }) {
   const additionalPhones = client.additionalPhones.filter(Boolean);
   const additionalAddresses = client.additionalAddresses.filter(Boolean);
@@ -740,8 +762,8 @@ function ClientDetailsModal({
             <button
               className="new-order [&.new-order]:[display:inline-flex] [&.new-order]:[min-height:28px] [&.new-order]:[cursor:pointer] [&.new-order]:[align-items:center] [&.new-order]:[justify-content:center] [&.new-order]:[border-radius:7px] [&.new-order]:[padding:0_13px] [&.new-order]:[font-size:calc(12px_*_var(--app-font-scale))] [&.new-order]:[font-weight:700] [&.new-order]:[white-space:nowrap] [&.new-order]:[color:white] [&.new-order]:[box-shadow:0_4px_12px_var(--palette-rgb-255-40-81-alpha-20)] [&.new-order]:[background:var(--palette-red-ff2851)] [&.new-order]:[border:0] min-[2000px]:[&.new-order]:[font-size:calc(13px_*_var(--app-font-scale))] [.client-details-modal\_\_footer_&]:[min-height:27px] [.client-details-modal\_\_footer_&]:[padding:0_10px] [.client-details-modal\_\_footer_&]:[font-size:calc(10px_*_var(--app-font-scale))]"
               type="button"
-              disabled
-              title="A criação de pedidos será implementada em uma etapa posterior."
+              disabled={!canCreateOrder}
+              onClick={onCreateOrder}
             >
               ＋ &nbsp;Criar Pedido
             </button>

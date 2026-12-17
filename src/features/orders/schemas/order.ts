@@ -37,6 +37,10 @@ export const CreateOrderFormSchema = z
     deliveryTime: z
       .string()
       .regex(/^(?:([01]\d|2[0-3]):[0-5]\d)?$/, "Informe um horário válido"),
+    orderDate: z
+      .string()
+      .regex(/^(?:\d{4}-\d{2}-\d{2})?$/, "Informe uma data válida")
+      .optional(),
     totalCents: CentsSchema,
     balanceUsedCents: CentsSchema.optional(),
     paymentMethod: OrderPaymentMethodSchema,
@@ -80,6 +84,10 @@ export const CreateOrderInputSchema = z
     items: z.array(z.string().trim().min(1)).min(1),
     notes: z.string().trim().max(500),
     deliveryTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    orderDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
     totalCents: CentsSchema,
     balanceUsedCents: CentsSchema.default(0),
     paymentMethod: OrderPaymentMethodSchema,
