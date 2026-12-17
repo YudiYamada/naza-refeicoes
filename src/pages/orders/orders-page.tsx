@@ -42,6 +42,10 @@ function getPaymentCondition(
     return "full";
   }
 
+  if (order.totalCents === 0 && (order.balanceUsedCents ?? 0) > 0) {
+    return "full";
+  }
+
   if (order.paymentMethod === "Fiado" || order.paidCents === 0) {
     return "fiado";
   }
@@ -57,45 +61,20 @@ function buildKitchenOrderMessage({
   deliveryTime,
 }: {
   orderNumber: string;
-  client: Pick<Client, "name" | "phone">;
+  client: Pick<Client, "name">;
   values: CreateOrderFormValues;
   items: string[];
   deliveryTime: string;
 }): string {
-  const paidCents =
-    values.paymentCondition === "fiado"
-      ? 0
-      : values.paymentCondition === "full"
-        ? values.totalCents
-        : values.paidCents;
-  const paymentDescription =
-    values.paymentCondition === "fiado"
-      ? "Fiado"
-      : values.paymentCondition === "full"
-        ? `Pago totalmente (${values.paymentMethod})`
-        : `Pago outro valor (${values.paymentMethod})`;
-  const settlementLine =
-    paidCents < values.totalCents
-      ? `Em aberto: ${formatCentsToBRL(values.totalCents - paidCents)}`
-      : paidCents > values.totalCents
-        ? `Saldo do cliente: ${formatCentsToBRL(paidCents - values.totalCents)}`
-        : "";
-
   return [
     `PEDIDO #${orderNumber}`,
-    `Cliente: ${client.name}`,
-    `Telefone: ${client.phone}`,
-    `Endereço: ${values.deliveryAddress}`,
     `Entrega até: ${deliveryTime}`,
-    "",
+    `Cliente: ${client.name}`,
     "Itens:",
     ...items.map((item) => `- ${item}`),
-    ...(values.notes ? ["", `Observação: ${values.notes}`] : []),
-    "",
+    ...(values.notes ? [`Observação: ${values.notes}`] : []),
     `Total: ${formatCentsToBRL(values.totalCents)}`,
-    `Pagamento: ${paymentDescription}`,
-    `Recebido: ${formatCentsToBRL(paidCents)}`,
-    settlementLine,
+    `Endereço: ${values.deliveryAddress}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -333,6 +312,11 @@ function OrderModal({
   const [addressPickerClient, setAddressPickerClient] = useState<Client | null>(
     null,
   );
+  const [pendingBalanceConfirmation, setPendingBalanceConfirmation] = useState<{
+    values: CreateOrderFormValues;
+    sendToKitchen: boolean;
+    client: Client;
+  } | null>(null);
   const [showUnregisteredClientAlert, setShowUnregisteredClientAlert] =
     useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -355,6 +339,7 @@ function OrderModal({
       notes: order?.notes ?? "",
       deliveryTime: order?.deliveryTime ?? getDefaultDeliveryTime(),
       totalCents: order?.totalCents ?? 0,
+      balanceUsedCents: order?.balanceUsedCents ?? 0,
       paymentMethod:
         order?.paymentMethod === "Fiado"
           ? "Pix"
@@ -387,6 +372,11 @@ function OrderModal({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (pendingBalanceConfirmation) {
+          setPendingBalanceConfirmation(null);
+          return;
+        }
+
         if (addressPickerClient) {
           setAddressPickerClient(null);
           return;
@@ -409,7 +399,12 @@ function OrderModal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [addressPickerClient, onClose, showUnregisteredClientAlert]);
+  }, [
+    addressPickerClient,
+    onClose,
+    pendingBalanceConfirmation,
+    showUnregisteredClientAlert,
+  ]);
 
   const currentTime = new Date().toLocaleTimeString("pt-BR", {
     hour: "2-digit",
@@ -525,6 +520,84 @@ function OrderModal({
     }
   };
 
+  const persistOrder = (
+    values: CreateOrderFormValues,
+    selectedClient: Client,
+    sendToKitchen: boolean,
+    useBalance: boolean,
+  ) => {
+    setActionError(null);
+    const items = values.itemsText
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const deliveryTime = values.deliveryTime || getDefaultDeliveryTime();
+    const sameClientAsOriginal = Boolean(
+      order && String(order.clientId) === values.clientId,
+    );
+    const existingBalanceUsedCents = sameClientAsOriginal
+      ? (order?.balanceUsedCents ?? 0)
+      : 0;
+    const discountCents = useBalance
+      ? Math.min(selectedClient.balanceCents, values.totalCents)
+      : 0;
+    const finalTotalCents = values.totalCents - discountCents;
+    const totalBalanceUsedCents = existingBalanceUsedCents + discountCents;
+    const paymentMethod =
+      finalTotalCents === 0
+        ? values.paymentMethod === "Fiado"
+          ? "Pix"
+          : values.paymentMethod
+        : values.paymentCondition === "fiado"
+          ? "Fiado"
+          : values.paymentMethod;
+    const paidCents =
+      finalTotalCents === 0 || values.paymentCondition === "fiado"
+        ? 0
+        : values.paymentCondition === "full"
+          ? finalTotalCents
+          : values.paidCents;
+    const orderInput = {
+      clientId: Number(values.clientId),
+      deliveryAddress: values.deliveryAddress,
+      items,
+      notes: values.notes,
+      deliveryTime,
+      totalCents: finalTotalCents,
+      balanceUsedCents: totalBalanceUsedCents,
+      paymentMethod,
+      paidCents,
+    };
+    const handleSavedOrder = (orderNumber: string) => {
+      if (!sendToKitchen) {
+        onClose();
+        return;
+      }
+
+      const message = buildKitchenOrderMessage({
+        orderNumber,
+        client: selectedClient,
+        values: { ...values, totalCents: finalTotalCents },
+        items,
+        deliveryTime,
+      });
+      setSavedKitchenMessage(message);
+      void openKitchenMessage(message);
+    };
+
+    setPendingBalanceConfirmation(null);
+
+    if (order) {
+      updateOrderMutation.mutate(
+        { ...orderInput, id: order.id, dateKey },
+        { onSuccess: () => handleSavedOrder(order.number) },
+      );
+      return;
+    }
+
+    createOrderMutation.mutate(orderInput, { onSuccess: handleSavedOrder });
+  };
+
   const submitOrder = (
     values: CreateOrderFormValues,
     sendToKitchen = false,
@@ -546,54 +619,16 @@ function OrderModal({
       return;
     }
 
-    setActionError(null);
-    const items = values.itemsText
-      .split(/\r?\n/)
-      .map((item) => item.trim())
-      .filter(Boolean);
-    const deliveryTime = values.deliveryTime || getDefaultDeliveryTime();
-    const orderInput = {
-      clientId: Number(values.clientId),
-      deliveryAddress: values.deliveryAddress,
-      items,
-      notes: values.notes,
-      deliveryTime,
-      totalCents: values.totalCents,
-      paymentMethod:
-        values.paymentCondition === "fiado" ? "Fiado" : values.paymentMethod,
-      paidCents:
-        values.paymentCondition === "fiado"
-          ? 0
-          : values.paymentCondition === "full"
-            ? values.totalCents
-            : values.paidCents,
-    };
-    const handleSavedOrder = (orderNumber: string) => {
-      if (!sendToKitchen) {
-        onClose();
-        return;
-      }
-
-      const message = buildKitchenOrderMessage({
-        orderNumber,
-        client: selectedClient,
+    if (selectedClient.balanceCents > 0 && values.totalCents > 0) {
+      setPendingBalanceConfirmation({
         values,
-        items,
-        deliveryTime,
+        sendToKitchen,
+        client: selectedClient,
       });
-      setSavedKitchenMessage(message);
-      void openKitchenMessage(message);
-    };
-
-    if (order) {
-      updateOrderMutation.mutate(
-        { ...orderInput, id: order.id, dateKey },
-        { onSuccess: () => handleSavedOrder(order.number) },
-      );
       return;
     }
 
-    createOrderMutation.mutate(orderInput, { onSuccess: handleSavedOrder });
+    persistOrder(values, selectedClient, sendToKitchen, false);
   };
 
   const handleSaveAndSend = () => {
@@ -725,6 +760,11 @@ function OrderModal({
               <span className="label-accent [&.label-accent]:[color:var(--palette-red-f05a70)]">
                 Cliente Cadastrado
               </span>
+              {selectedClient && selectedClient.balanceCents > 0 && (
+                <span className="rounded-full bg-[var(--palette-green-164638)] px-2 py-0.5 text-[calc(9px_*_var(--app-font-scale))] font-bold text-[var(--palette-green-55d0a6)]">
+                  Saldo na casa: {formatCentsToBRL(selectedClient.balanceCents)}
+                </span>
+              )}
             </span>
             <input type="hidden" {...form.register("clientId")} />
             <input
@@ -1037,6 +1077,110 @@ function OrderModal({
           </footer>
         </form>
       </section>
+      {pendingBalanceConfirmation &&
+        (() => {
+          const { values, sendToKitchen, client } = pendingBalanceConfirmation;
+          const discountCents = Math.min(
+            client.balanceCents,
+            values.totalCents,
+          );
+          const remainingTotalCents = values.totalCents - discountCents;
+          const remainingBalanceCents = client.balanceCents - discountCents;
+
+          return (
+            <div
+              className="modal-backdrop [&.modal-backdrop]:[position:fixed] [&.modal-backdrop]:[inset:0] [&.modal-backdrop]:[z-index:20] [&.modal-backdrop]:[display:grid] [&.modal-backdrop]:[place-items:center] [&.modal-backdrop]:[padding:20px] [&.modal-backdrop]:[backdrop-filter:blur(4px)] [&.modal-backdrop]:[background:var(--palette-rgb-0-0-0-alpha-76)] max-[680px]:[&.modal-backdrop]:[padding:12px]"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setPendingBalanceConfirmation(null);
+                }
+              }}
+            >
+              <section
+                className="client-alert-card [&.client-alert-card]:[width:min(100%,_420px)] [&.client-alert-card]:[border-radius:10px] [&.client-alert-card]:[padding:20px] [&.client-alert-card]:[color:var(--palette-neutral-d7d8db)] [&.client-alert-card]:[box-shadow:0_24px_80px_var(--palette-rgb-0-0-0-alpha-55)] [&.client-alert-card]:[background:var(--palette-neutral-1e1f22)] [&.client-alert-card]:[border:1px_solid_var(--palette-neutral-2c2d30)]"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="use-balance-title"
+                aria-describedby="use-balance-description"
+              >
+                <h2
+                  id="use-balance-title"
+                  className="[margin:0] [font-size:calc(14px_*_var(--app-font-scale))] [font-weight:700] [color:var(--palette-neutral-f0f0f2)]"
+                >
+                  Usar saldo na casa?
+                </h2>
+                <p
+                  id="use-balance-description"
+                  className="[margin:8px_0_14px] [font-size:calc(11px_*_var(--app-font-scale))] [line-height:1.5] [color:var(--palette-neutral-b7bac1)]"
+                >
+                  O cliente <strong>{client.name}</strong> tem saldo disponível.
+                  Deseja descontar esse saldo do valor deste pedido?
+                </p>
+
+                <div className="grid gap-2 rounded-[8px] border border-[var(--palette-neutral-2c2e31)] bg-[var(--palette-neutral-191a1d)] p-3 text-[calc(10px_*_var(--app-font-scale))]">
+                  <div className="flex items-center justify-between gap-2 text-[var(--palette-neutral-b7bac1)]">
+                    <span>Valor do pedido</span>
+                    <strong className="text-[var(--palette-neutral-e6e7e9)]">
+                      {formatCentsToBRL(values.totalCents)}
+                    </strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[var(--palette-neutral-b7bac1)]">
+                    <span>Desconto do saldo</span>
+                    <strong className="text-[var(--palette-green-55d0a6)]">
+                      - {formatCentsToBRL(discountCents)}
+                    </strong>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--palette-neutral-2c2e31)] pt-2 text-[calc(11px_*_var(--app-font-scale))]">
+                    <span className="font-semibold text-[var(--palette-neutral-e6e7e9)]">
+                      Valor restante do pedido
+                    </span>
+                    <strong className="text-[var(--palette-neutral-f0f0f2)]">
+                      {formatCentsToBRL(remainingTotalCents)}
+                    </strong>
+                  </div>
+                  {remainingBalanceCents > 0 && (
+                    <small className="text-[calc(9px_*_var(--app-font-scale))] text-[var(--palette-neutral-969aa3)]">
+                      Saldo restante do cliente após o pedido:{" "}
+                      {formatCentsToBRL(remainingBalanceCents)}
+                    </small>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    className="form-cancel [min-height:30px] [cursor:pointer] [border-radius:5px] [padding:0_10px] [font-size:calc(10px_*_var(--app-font-scale))] [font-weight:700] [color:var(--palette-neutral-a4a6ac)] [background:transparent] [border:0] [&:hover]:[color:white]"
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setPendingBalanceConfirmation(null)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    className="[min-height:30px] [cursor:pointer] [border-radius:5px] [padding:0_12px] [font-size:calc(10px_*_var(--app-font-scale))] [font-weight:700] [color:var(--palette-neutral-e0e1e4)] [background:var(--palette-neutral-292b2f)] [border:1px_solid_var(--palette-neutral-34363a)] [&:hover]:[background:var(--palette-neutral-303236)]"
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() =>
+                      persistOrder(values, client, sendToKitchen, false)
+                    }
+                  >
+                    Não descontar
+                  </button>
+                  <button
+                    className="[min-height:30px] [cursor:pointer] [border-radius:5px] [padding:0_12px] [font-size:calc(10px_*_var(--app-font-scale))] [font-weight:700] [color:var(--palette-green-55d0a6)] [background:var(--palette-green-164638)] [border:0] [&:hover]:[background:var(--palette-green-1d5a48)]"
+                    type="button"
+                    autoFocus
+                    disabled={isBusy}
+                    onClick={() =>
+                      persistOrder(values, client, sendToKitchen, true)
+                    }
+                  >
+                    Descontar {formatCentsToBRL(discountCents)}
+                  </button>
+                </div>
+              </section>
+            </div>
+          );
+        })()}
       {addressPickerClient && pickerAddresses.length > 1 && (
         <div
           className="modal-backdrop [&.modal-backdrop]:[position:fixed] [&.modal-backdrop]:[inset:0] [&.modal-backdrop]:[z-index:20] [&.modal-backdrop]:[display:grid] [&.modal-backdrop]:[place-items:center] [&.modal-backdrop]:[padding:20px] [&.modal-backdrop]:[backdrop-filter:blur(4px)] [&.modal-backdrop]:[background:var(--palette-rgb-0-0-0-alpha-76)] max-[680px]:[&.modal-backdrop]:[padding:12px]"

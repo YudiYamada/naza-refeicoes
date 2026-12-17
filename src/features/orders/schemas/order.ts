@@ -37,16 +37,21 @@ export const CreateOrderFormSchema = z
     deliveryTime: z
       .string()
       .regex(/^(?:([01]\d|2[0-3]):[0-5]\d)?$/, "Informe um horário válido"),
-    totalCents: z
-      .number()
-      .int()
-      .positive("Informe um valor maior que zero")
-      .max(Number.MAX_SAFE_INTEGER, "O valor informado é muito alto"),
+    totalCents: CentsSchema,
+    balanceUsedCents: CentsSchema.optional(),
     paymentMethod: OrderPaymentMethodSchema,
     paymentCondition: OrderPaymentConditionSchema,
     paidCents: CentsSchema,
   })
   .superRefine((values, context) => {
+    if (values.totalCents <= 0 && (values.balanceUsedCents ?? 0) <= 0) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["totalCents"],
+        message: "Informe um valor maior que zero",
+      });
+    }
+
     if (values.paymentCondition === "fiado") {
       return;
     }
@@ -75,11 +80,20 @@ export const CreateOrderInputSchema = z
     items: z.array(z.string().trim().min(1)).min(1),
     notes: z.string().trim().max(500),
     deliveryTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    totalCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    totalCents: CentsSchema,
+    balanceUsedCents: CentsSchema.default(0),
     paymentMethod: OrderPaymentMethodSchema,
     paidCents: CentsSchema,
   })
   .superRefine((values, context) => {
+    if (values.totalCents <= 0 && values.balanceUsedCents <= 0) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["totalCents"],
+        message: "Informe um valor maior que zero",
+      });
+    }
+
     if (values.paymentMethod === "Fiado" && values.paidCents !== 0) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -88,7 +102,11 @@ export const CreateOrderInputSchema = z
       });
     }
 
-    if (values.paymentMethod !== "Fiado" && values.paidCents === 0) {
+    if (
+      values.paymentMethod !== "Fiado" &&
+      values.totalCents > 0 &&
+      values.paidCents === 0
+    ) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["paidCents"],
@@ -136,6 +154,7 @@ export const OrderSchema = z.object({
   paymentMethod: OrderPaymentMethodSchema,
   totalCents: z.number().int().nonnegative(),
   paidCents: z.number().int().nonnegative(),
+  balanceUsedCents: z.number().int().nonnegative().optional(),
   deliveryTime: z.string(),
   status: OrderStatusSchema,
   deliveredAt: z.string().optional(),

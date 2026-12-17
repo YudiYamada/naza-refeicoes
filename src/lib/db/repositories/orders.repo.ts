@@ -25,6 +25,7 @@ const OrderRowSchema = z.object({
   payment_method: OrderPaymentMethodSchema,
   total_cents: z.number().int().nonnegative(),
   paid_cents: z.number().int().nonnegative(),
+  balance_used_cents: z.number().int().nonnegative(),
   status: OrderStatusSchema,
   payment_status: z.enum(["credit", "paid"]),
   items_json: z.string(),
@@ -125,6 +126,7 @@ export async function listOrdersForDate(dateKey: string): Promise<Order[]> {
           client_orders.payment_method,
           client_orders.total_cents,
           client_orders.paid_cents,
+          client_orders.balance_used_cents,
           client_orders.status,
           client_orders.payment_status,
           client_orders.items_json,
@@ -167,6 +169,21 @@ export async function listOrdersForDate(dateKey: string): Promise<Order[]> {
         ? formatDeliveryTime(row.completed_at)
         : undefined;
 
+      const paymentLabel =
+        row.total_cents === 0 && row.balance_used_cents > 0
+          ? "Saldo na casa"
+          : row.paid_cents === 0
+            ? row.balance_used_cents > 0
+              ? "Fiado · Saldo"
+              : "Fiado"
+            : row.paid_cents < row.total_cents
+              ? `${row.payment_method} · Parcial`
+              : row.paid_cents > row.total_cents
+                ? `${row.payment_method} · Pago a mais`
+                : row.balance_used_cents > 0
+                  ? `${row.payment_method} · Saldo`
+                  : row.payment_method;
+
       return OrderSchema.parse({
         id: row.id,
         clientId: row.client_id,
@@ -176,17 +193,11 @@ export async function listOrdersForDate(dateKey: string): Promise<Order[]> {
         time: formatTime(row.order_date),
         items,
         notes: row.notes,
-        payment:
-          row.paid_cents === 0
-            ? "Fiado"
-            : row.paid_cents < row.total_cents
-              ? `${row.payment_method} · Parcial`
-              : row.paid_cents > row.total_cents
-                ? `${row.payment_method} · Pago a mais`
-                : row.payment_method,
+        payment: paymentLabel,
         paymentMethod: row.payment_method,
         totalCents: row.total_cents,
         paidCents: row.paid_cents,
+        balanceUsedCents: row.balance_used_cents,
         deliveryTime: row.delivery_time,
         status: row.status,
         ...(deliveredAt ? { deliveredAt } : {}),
@@ -215,6 +226,7 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
         payment_method,
         total_cents,
         paid_cents,
+        balance_used_cents,
         status,
         payment_status,
         items_json,
@@ -231,7 +243,7 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
           FROM client_orders
           WHERE date(order_date, 'localtime') = $2
         )),
-        $3, $4, $5, $6, $7, 'preparing', $8, $9, $10, $11, $12
+        $3, $4, $5, $6, $7, $8, 'preparing', $9, $10, $11, $12, $13
       )`,
       [
         input.clientId,
@@ -241,6 +253,7 @@ export async function createOrder(rawInput: CreateOrderInput): Promise<string> {
         input.paymentMethod,
         input.totalCents,
         input.paidCents,
+        input.balanceUsedCents,
         input.paidCents < input.totalCents ? "credit" : "paid",
         JSON.stringify(input.items),
         input.deliveryTime,
@@ -285,19 +298,21 @@ export async function updateOrder(rawInput: UpdateOrderInput): Promise<void> {
           payment_method = $3,
           total_cents = $4,
           paid_cents = $5,
-          payment_status = $6,
-          items_json = $7,
-          delivery_time = $8,
-          delivery_address = $9,
-          notes = $10
-      WHERE id = $11
-        AND date(order_date, 'localtime') = $12`,
+          balance_used_cents = $6,
+          payment_status = $7,
+          items_json = $8,
+          delivery_time = $9,
+          delivery_address = $10,
+          notes = $11
+      WHERE id = $12
+        AND date(order_date, 'localtime') = $13`,
       [
         input.clientId,
         summary,
         input.paymentMethod,
         input.totalCents,
         input.paidCents,
+        input.balanceUsedCents,
         input.paidCents < input.totalCents ? "credit" : "paid",
         JSON.stringify(input.items),
         input.deliveryTime,

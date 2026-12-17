@@ -898,6 +898,13 @@ function ClientOrdersModal({
                     <div>
                       <span>Total do pedido</span>
                       <strong>{formatCentsToBRL(order.totalCents)}</strong>
+                      {(order.balanceUsedCents ?? 0) > 0 && (
+                        <small className="text-[calc(8px_*_var(--app-font-scale))] text-[var(--palette-green-32c18f)]">
+                          Descontado{" "}
+                          {formatCentsToBRL(order.balanceUsedCents ?? 0)} do
+                          saldo
+                        </small>
+                      )}
                     </div>
                   </section>
                 </div>

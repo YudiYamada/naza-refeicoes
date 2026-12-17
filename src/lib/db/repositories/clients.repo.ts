@@ -58,6 +58,7 @@ const OrderRowSchema = z.object({
   payment_method: z.string(),
   total_cents: z.number().int().nonnegative(),
   paid_cents: z.number().int().nonnegative(),
+  balance_used_cents: z.number().int().nonnegative(),
   status: z.string(),
   payment_status: z.enum(["credit", "paid"]),
   items_json: z.string(),
@@ -192,17 +193,21 @@ export async function listClients(): Promise<Client[]> {
             clients.name,
             clients.phone,
             clients.address,
-            clients.balance_cents + COALESCE((
-              SELECT SUM(
-                CASE
-                  WHEN client_orders.paid_cents > client_orders.total_cents
-                  THEN client_orders.paid_cents - client_orders.total_cents
-                  ELSE 0
-                END
-              )
-              FROM client_orders
-              WHERE client_orders.client_id = clients.id
-            ), 0) AS balance_cents,
+            MAX(
+              clients.balance_cents + COALESCE((
+                SELECT SUM(
+                  CASE
+                    WHEN client_orders.paid_cents > client_orders.total_cents
+                    THEN client_orders.paid_cents - client_orders.total_cents
+                    ELSE 0
+                  END
+                  - client_orders.balance_used_cents
+                )
+                FROM client_orders
+                WHERE client_orders.client_id = clients.id
+              ), 0),
+              0
+            ) AS balance_cents,
             clients.orders_count,
             clients.lifetime_orders,
             clients.registered_at,
@@ -232,8 +237,8 @@ export async function listClients(): Promise<Client[]> {
       db.select<unknown[]>(`
           SELECT
             id, client_id, order_number, order_date, summary, payment_method,
-            total_cents, paid_cents, status, payment_status, items_json,
-            delivery_address
+            total_cents, paid_cents, balance_used_cents, status, payment_status,
+            items_json, delivery_address
           FROM client_orders
           ORDER BY id DESC
         `),
@@ -268,6 +273,7 @@ export async function listClients(): Promise<Client[]> {
             paymentMethod: order.payment_method,
             totalCents: order.total_cents,
             paidCents: order.paid_cents,
+            balanceUsedCents: order.balance_used_cents,
             status: order.status,
             paymentStatus: order.payment_status,
           };

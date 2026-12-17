@@ -68,6 +68,7 @@ async function runMigrations(db: Database): Promise<void> {
       payment_method TEXT NOT NULL,
       total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
       paid_cents INTEGER NOT NULL DEFAULT 0 CHECK (paid_cents >= 0),
+      balance_used_cents INTEGER NOT NULL DEFAULT 0 CHECK (balance_used_cents >= 0),
       status TEXT NOT NULL,
       payment_status TEXT NOT NULL CHECK (payment_status IN ('credit', 'paid')),
       items_json TEXT NOT NULL DEFAULT '[]',
@@ -107,6 +108,11 @@ async function runMigrations(db: Database): Promise<void> {
   if (!orderColumns.has("paid_cents")) {
     await db.execute(
       "ALTER TABLE client_orders ADD COLUMN paid_cents INTEGER NOT NULL DEFAULT 0 CHECK (paid_cents >= 0)",
+    );
+  }
+  if (!orderColumns.has("balance_used_cents")) {
+    await db.execute(
+      "ALTER TABLE client_orders ADD COLUMN balance_used_cents INTEGER NOT NULL DEFAULT 0 CHECK (balance_used_cents >= 0)",
     );
   }
   if (!orderColumns.has("completed_at")) {
